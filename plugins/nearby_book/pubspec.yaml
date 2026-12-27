@@ -1,0 +1,25 @@
+name: nearby_book
+description: "Android foreground BLE/GATT and motion sensor bridge for Album cap doi Book Mode PoC."
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.14.4
+  flutter: '>=3.24.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.16.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.albumcapdoi.poc.nearby_book
+        pluginClass: NearbyBookPlugin
