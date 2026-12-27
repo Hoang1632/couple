@@ -552,6 +552,13 @@ class NearbyBookPlugin :
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
+                val existing = connectedCentralDevice
+                if (existing != null && existing.address != device.address) {
+                    // Reject foreign peer overwrite while an active peer is already bound.
+                    runCatching { gattServer?.cancelConnection(device) }
+                    emitBleState("foreign_peer_rejected", "Rejected additional peer while session active")
+                    return
+                }
                 connectedCentralDevice = device
                 centralCccdSubscribed = false
                 emitBleState("central_connected", "Central connected; waiting for CCCD subscription")
@@ -570,6 +577,7 @@ class NearbyBookPlugin :
         }
 
         override fun onMtuChanged(device: BluetoothDevice, mtu: Int) {
+            if (connectedCentralDevice?.address != device.address) return
             negotiatedMtu = max(23, mtu)
         }
 
@@ -583,6 +591,19 @@ class NearbyBookPlugin :
             offset: Int,
             value: ByteArray?,
         ) {
+            val isAuthorizedPeer = connectedCentralDevice?.address == device.address
+            if (!isAuthorizedPeer) {
+                if (responseNeeded) {
+                    gattServer?.sendResponse(
+                        device,
+                        requestId,
+                        BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED,
+                        0,
+                        null,
+                    )
+                }
+                return
+            }
             if (responseNeeded) {
                 gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
             }
@@ -604,6 +625,19 @@ class NearbyBookPlugin :
             offset: Int,
             value: ByteArray?,
         ) {
+            val isAuthorizedPeer = connectedCentralDevice?.address == device.address
+            if (!isAuthorizedPeer) {
+                if (responseNeeded) {
+                    gattServer?.sendResponse(
+                        device,
+                        requestId,
+                        BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED,
+                        0,
+                        null,
+                    )
+                }
+                return
+            }
             if (responseNeeded) {
                 gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
             }

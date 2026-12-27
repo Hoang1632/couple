@@ -18,6 +18,9 @@ enum ConsentRejectionReason {
   albumVersionMismatch,
   membershipVersionMismatch,
   sessionIdMismatch,
+  manifestMismatch,
+  sameSideNotAllowed,
+  peerIdentityChanged,
   invalidChallengeProof,
   nonceReplayDetected,
 }
@@ -31,7 +34,7 @@ class ConsentValidationResult {
   });
 
   const ConsentValidationResult.valid()
-      : this._(isValid: true, message: 'Xác thực hai máy hợp lệ.');
+      : this._(isValid: true, message: 'Hai máy đã kết nối thử thành công.');
 
   const ConsentValidationResult.rejected(
     ConsentRejectionReason reason,
@@ -44,6 +47,7 @@ class ConsentValidationResult {
 }
 
 /// Peer handshake hello/challenge payload transmitted over GATT (never in BLE advertising).
+/// Never carries the raw pair code.
 @immutable
 class PeerConsentAnnouncement {
   const PeerConsentAnnouncement({
@@ -57,6 +61,9 @@ class PeerConsentAnnouncement {
     required this.nonce,
     required this.expiresAtUtcMs,
     required this.hasActivelyConsented,
+    this.manifestHash,
+    this.photoCount,
+    this.pageSide,
   });
 
   final String sessionId;
@@ -69,13 +76,16 @@ class PeerConsentAnnouncement {
   final String nonce;
   final int expiresAtUtcMs;
   final bool hasActivelyConsented;
+  final String? manifestHash;
+  final int? photoCount;
+  final String? pageSide;
 }
 
-/// Validates V1.1 P0 pairing & mutual consent invariants (PDF p.5 & p.13):
-/// - Both A and B must have actively pressed "Mở album cùng nhau".
-/// - Rejects single-sided attempt, user C / wrong couple, same user on two devices,
-///   same device ID, wrong album/version, expired consent, invalid challenge proof,
-///   and nonce replay.
+/// Validates V1.1 P0 pairing & mutual consent invariants:
+/// - Both people must have actively pressed "Mở album cùng nhau".
+/// - Rejects single-sided attempt, wrong couple, same account on two devices,
+///   same device ID, wrong album/version, mismatched manifest/order, same page side,
+///   peer substitution on reconnect, expired consent, invalid proof, and nonce replay.
 class BookConsentValidator {
   BookConsentValidator({DateTime Function()? clock})
       : _clock = clock ?? _defaultClock;
@@ -91,9 +101,19 @@ class BookConsentValidator {
     return base64Url.encode(bytes);
   }
 
-  /// Computes a challenge-response proof bound to the ephemeral pair code, session,
-  /// album/version, responder identity, and the challenger's fresh nonce.
-  /// The pair code itself is never sent in cleartext over BLE.
+  /// Generates a random opaque session ID completely independent of the pair code.
+  static String generateRandomSessionId([Random? random]) {
+    final rng = random ?? Random.secure();
+    final hex = List<String>.generate(
+      12,
+      (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    return 'sess_$hex';
+  }
+
+  /// Computes a challenge-response proof bound to the ephemeral pair code, opaque session,
+  /// album/version, optional manifest hash, responder identity, and fresh challenger nonce.
+  /// The pair code itself is never serialized into wire packets or session IDs.
   static String computeChallengeProof({
     required String pairCode,
     required String sessionId,
@@ -104,6 +124,7 @@ class BookConsentValidator {
     required String challengeNonce,
     required String responderUserId,
     required String responderDeviceId,
+    String manifestHash = '',
   }) {
     final normalizedCode = pairCode.trim().toUpperCase();
     final canonical = [
@@ -114,6 +135,7 @@ class BookConsentValidator {
       albumId,
       '$albumVersion',
       '$membershipVersion',
+      manifestHash,
       challengeNonce,
       responderUserId,
       responderDeviceId,
@@ -121,38 +143,42 @@ class BookConsentValidator {
     return sha256.convert(utf8.encode(canonical)).toString();
   }
 
-  /// Validates mutual consent and challenge-response proof, recording the peer nonce
-  /// to prevent replay attacks within this session lifecycle.
+  /// Validates mutual consent, manifest agreement, opposite side, peer binding,
+  /// and challenge-response proof, recording the peer nonce against replay.
   ConsentValidationResult validateMutualHandshake({
     required BookConsentTicket? localConsent,
     required PeerConsentAnnouncement? peer,
     required String expectedChallengeNonce,
     required String peerProof,
+    String? expectedManifestHash,
+    String? localPageSide,
+    String? expectedPeerUserId,
+    String? expectedPeerDeviceId,
   }) {
     final now = _clock();
 
     if (localConsent == null) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.localConsentMissing,
-        'Bạn cần bấm "Mở album cùng nhau" trước khi ghép.',
+        'Bạn cần bấm "Mở album cùng nhau" trước khi kết nối.',
       );
     }
     if (localConsent.revokedAtUtc != null) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.consentRevoked,
-        'Yêu cầu mở album trên máy này đã bị hủy.',
+        'Yêu cầu mở album trên máy này đã được hủy.',
       );
     }
     if (!localConsent.isActiveAt(now)) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.consentExpired,
-        'Đồng ý mở album trên máy này đã hết hạn. Vui lòng bấm mở lại.',
+        'Yêu cầu mở album đã hết hạn. Hãy bấm mở lại nhé.',
       );
     }
     if (peer == null || !peer.hasActivelyConsented) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.peerConsentMissing,
-        'Người kia chưa bấm "Mở album cùng nhau".',
+        'Người ấy chưa bấm "Mở album cùng nhau".',
       );
     }
     final peerExpiresAt =
@@ -160,19 +186,19 @@ class BookConsentValidator {
     if (now.isAfter(peerExpiresAt)) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.consentExpired,
-        'Đồng ý từ máy đối phương đã hết hạn.',
+        'Yêu cầu mở album từ máy kia đã hết hạn. Hãy thử lại.',
       );
     }
     if (peer.sessionId != localConsent.sessionId) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.sessionIdMismatch,
-        'Sai mã phiên ghép đôi (session ID không khớp).',
+        'Hai máy chưa ở cùng một lượt kết nối. Hãy thử kết nối lại.',
       );
     }
     if (peer.coupleId != localConsent.coupleId) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.coupleMismatch,
-        'Thiết bị không thuộc cùng một cặp đôi hợp lệ.',
+        'Hai máy chưa thuộc cùng một kết nối cặp đôi.',
       );
     }
     if (peer.albumId != localConsent.albumId) {
@@ -184,31 +210,55 @@ class BookConsentValidator {
     if (peer.albumVersion != localConsent.albumVersion) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.albumVersionMismatch,
-        'Phiên bản album giữa hai máy không khớp.',
+        'Album trên hai máy chưa cùng bản cập nhật. Hãy mở lại để đồng bộ.',
       );
     }
     if (peer.membershipVersion != localConsent.membershipVersion) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.membershipVersionMismatch,
-        'Trạng thái thành viên cặp đôi đã thay đổi.',
+        'Trạng thái kết nối của hai bạn đã thay đổi.',
       );
     }
     if (peer.userId == localConsent.userId) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.sameUserNotAllowed,
-        'Không thể ghép hai máy đang dùng cùng một tài khoản/định danh người dùng.',
+        'Cần hai tài khoản khác nhau trên hai máy để mở cuốn album.',
       );
     }
     if (peer.deviceId == localConsent.deviceId) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.sameDeviceNotAllowed,
-        'Không thể ghép cùng một định danh thiết bị.',
+        'Cần hai điện thoại riêng biệt để mở cuốn album.',
+      );
+    }
+    if ((expectedPeerUserId != null && peer.userId != expectedPeerUserId) ||
+        (expectedPeerDeviceId != null &&
+            peer.deviceId != expectedPeerDeviceId)) {
+      return const ConsentValidationResult.rejected(
+        ConsentRejectionReason.peerIdentityChanged,
+        'Thiết bị vừa kết nối lại không khớp với máy đã ghép trước đó.',
+      );
+    }
+    if (expectedManifestHash != null &&
+        expectedManifestHash.isNotEmpty &&
+        peer.manifestHash != expectedManifestHash) {
+      return const ConsentValidationResult.rejected(
+        ConsentRejectionReason.manifestMismatch,
+        'Hai máy đang chọn danh sách ảnh khác nhau. Hãy chọn cùng số ảnh và thử lại.',
+      );
+    }
+    if (localPageSide != null &&
+        peer.pageSide != null &&
+        peer.pageSide == localPageSide) {
+      return const ConsentValidationResult.rejected(
+        ConsentRejectionReason.sameSideNotAllowed,
+        'Hai máy đang chọn cùng một phía trang. Hãy chọn một máy Trang trái, máy còn lại Trang phải.',
       );
     }
     if (peer.nonce.isEmpty || _consumedNonces.contains(peer.nonce)) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.nonceReplayDetected,
-        'Phát hiện nonce bị lặp lại (chống replay). Phiên bị từ chối.',
+        'Yêu cầu kết nối không hợp lệ hoặc đã được dùng trước đó.',
       );
     }
 
@@ -219,6 +269,7 @@ class BookConsentValidator {
       albumId: localConsent.albumId,
       albumVersion: localConsent.albumVersion,
       membershipVersion: localConsent.membershipVersion,
+      manifestHash: expectedManifestHash ?? '',
       challengeNonce: expectedChallengeNonce,
       responderUserId: peer.userId,
       responderDeviceId: peer.deviceId,
@@ -227,7 +278,7 @@ class BookConsentValidator {
     if (!_constantTimeEquals(peerProof, expectedProof)) {
       return const ConsentValidationResult.rejected(
         ConsentRejectionReason.invalidChallengeProof,
-        'Mã cặp thử hoặc chữ ký challenge-response không khớp.',
+        'Mã ghép thử giữa hai máy chưa khớp. Hãy kiểm tra lại mã và thử lại.',
       );
     }
 

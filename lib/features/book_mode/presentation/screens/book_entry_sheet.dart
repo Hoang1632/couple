@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nearby_book/nearby_book.dart';
 
@@ -45,21 +47,33 @@ class BookEntrySheet extends StatefulWidget {
 
 class _BookEntrySheetState extends State<BookEntrySheet> {
   BookSessionMode _mode = BookSessionMode.realBle;
-  bool _isPersonA = true;
+  bool _isDeviceOne = true;
   BookPageSide _side = BookPageSide.left;
   NearbyBookRole _bleRole = NearbyBookRole.peripheral;
   late int _photoCount;
   late final TextEditingController _pairCodeController;
   String? _validationError;
 
+  static String _generateFreshTestCode() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final rng = Random.secure();
+    return List<String>.generate(
+      6,
+      (_) => alphabet[rng.nextInt(alphabet.length)],
+    ).join();
+  }
+
   @override
   void initState() {
     super.initState();
-    final maxAllowed = widget.album.photos.length < AppConfig.maxBookSessionPhotos
-        ? widget.album.photos.length
-        : AppConfig.maxBookSessionPhotos;
-    _photoCount = widget.defaultPhotoCount.clamp(1, maxAllowed > 0 ? maxAllowed : 1);
-    _pairCodeController = TextEditingController(text: 'PAIR26');
+    final maxAllowed =
+        widget.album.photos.length < AppConfig.maxBookSessionPhotos
+            ? widget.album.photos.length
+            : AppConfig.maxBookSessionPhotos;
+    _photoCount =
+        widget.defaultPhotoCount.clamp(1, maxAllowed > 0 ? maxAllowed : 1);
+    // Generate a fresh random 6-character code per entry instead of hardcoded static code (P0-02).
+    _pairCodeController = TextEditingController(text: _generateFreshTestCode());
   }
 
   @override
@@ -68,11 +82,11 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
     super.dispose();
   }
 
-  void _selectPerson(bool isA) {
+  void _selectDevice(bool isOne) {
     setState(() {
-      _isPersonA = isA;
-      _side = isA ? BookPageSide.left : BookPageSide.right;
-      _bleRole = isA ? NearbyBookRole.peripheral : NearbyBookRole.central;
+      _isDeviceOne = isOne;
+      _side = isOne ? BookPageSide.left : BookPageSide.right;
+      _bleRole = isOne ? NearbyBookRole.peripheral : NearbyBookRole.central;
     });
   }
 
@@ -81,22 +95,22 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
     if (_mode == BookSessionMode.realBle && code.length < 4) {
       setState(() {
         _validationError =
-            'Vui lòng nhập mã cặp ít nhất 4 ký tự (cả hai máy nhập giống nhau).';
+            'Hãy nhập mã ghép thử ít nhất 4 ký tự (hai máy nhập giống nhau).';
       });
       return;
     }
-    final identity = _isPersonA
+    final identity = _isDeviceOne
         ? PocDeviceIdentity(
             userId: 'poc_user_a',
             deviceId: 'poc_device_a',
-            displayLabel: 'An (Máy A)',
+            displayLabel: 'Máy 1',
             coupleId: widget.album.coupleId,
             membershipVersion: widget.album.membershipVersion,
           )
         : PocDeviceIdentity(
             userId: 'poc_user_b',
             deviceId: 'poc_device_b',
-            displayLabel: 'Minh (Máy B)',
+            displayLabel: 'Máy 2',
             coupleId: widget.album.coupleId,
             membershipVersion: widget.album.membershipVersion,
           );
@@ -107,7 +121,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
         identity: identity,
         side: _side,
         bleRole: _bleRole,
-        pairCode: code.isEmpty ? 'PAIR26' : code,
+        pairCode: code.isEmpty ? _generateFreshTestCode() : code,
         photoCount: _photoCount,
       ),
     );
@@ -115,9 +129,10 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final maxAllowed = widget.album.photos.length < AppConfig.maxBookSessionPhotos
-        ? widget.album.photos.length
-        : AppConfig.maxBookSessionPhotos;
+    final maxAllowed =
+        widget.album.photos.length < AppConfig.maxBookSessionPhotos
+            ? widget.album.photos.length
+            : AppConfig.maxBookSessionPhotos;
     final oddOption =
         maxAllowed >= 29 ? 29 : (maxAllowed.isOdd ? maxAllowed : maxAllowed - 1);
 
@@ -157,7 +172,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Đóng hộp thoại',
+                  tooltip: 'Đóng',
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close),
                 ),
@@ -165,7 +180,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Cả hai người trên hai điện thoại đều phải chủ động bấm mở. Quyền Bluetooth chỉ được xin khi bắt đầu ghép 2 máy thật.',
+              'Hai bạn cùng bấm mở album trên điện thoại của mình. Quyền Bluetooth chỉ được hỏi khi kết nối hai máy.',
               style: TextStyle(
                 fontSize: 13,
                 color: AlbumTheme.textSecondary,
@@ -174,7 +189,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
             ),
             const SizedBox(height: 14),
             const Text(
-              '1. Chọn chế độ',
+              'Chọn cách xem',
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -184,12 +199,12 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
                 ButtonSegment(
                   value: BookSessionMode.realBle,
                   icon: Icon(Icons.bluetooth_searching),
-                  label: Text('2 máy thật (BLE)'),
+                  label: Text('Cùng xem trên hai máy'),
                 ),
                 ButtonSegment(
                   value: BookSessionMode.singleDeviceSimulation,
                   icon: Icon(Icons.auto_stories_outlined),
-                  label: Text('Mô phỏng 1 máy'),
+                  label: Text('Thử trên một máy'),
                 ),
               ],
               selected: <BookSessionMode>{_mode},
@@ -208,12 +223,19 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.info_outline, size: 18, color: AlbumTheme.amberGold),
+                    Icon(
+                      Icons.info_outline,
+                      size: 18,
+                      color: AlbumTheme.amberGold,
+                    ),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '${ViStrings.simulationBanner}. Dùng để kiểm tra giao diện và luồng lật trang.',
-                        style: TextStyle(fontSize: 12.5, color: AlbumTheme.textPrimary),
+                        ViStrings.simulationBanner,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AlbumTheme.textPrimary,
+                        ),
                       ),
                     ),
                   ],
@@ -223,7 +245,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
             const SizedBox(height: 14),
             if (_mode == BookSessionMode.realBle) ...[
               const Text(
-                '2. Thiết bị này là',
+                'Chọn máy (dùng khi thử nghiệm)',
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
@@ -231,24 +253,24 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
                 children: [
                   Expanded(
                     child: ChoiceChip(
-                      label: const Text('An (Máy A)'),
-                      selected: _isPersonA,
-                      onSelected: (_) => _selectPerson(true),
+                      label: const Text('Máy 1'),
+                      selected: _isDeviceOne,
+                      onSelected: (_) => _selectDevice(true),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: ChoiceChip(
-                      label: const Text('Minh (Máy B)'),
-                      selected: !_isPersonA,
-                      onSelected: (_) => _selectPerson(false),
+                      label: const Text('Máy 2'),
+                      selected: !_isDeviceOne,
+                      onSelected: (_) => _selectDevice(false),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               const Text(
-                '3. Vai trò Bluetooth (1 máy Phát, 1 máy Quét)',
+                'Một máy tạo kết nối, máy còn lại tham gia',
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
@@ -256,7 +278,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
                 children: [
                   Expanded(
                     child: ChoiceChip(
-                      label: const Text('Phát tín hiệu'),
+                      label: const Text('Tạo kết nối'),
                       selected: _bleRole == NearbyBookRole.peripheral,
                       onSelected: (_) =>
                           setState(() => _bleRole = NearbyBookRole.peripheral),
@@ -265,7 +287,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: ChoiceChip(
-                      label: const Text('Quét tìm máy'),
+                      label: const Text('Tham gia'),
                       selected: _bleRole == NearbyBookRole.central,
                       onSelected: (_) =>
                           setState(() => _bleRole = NearbyBookRole.central),
@@ -279,8 +301,18 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
                 controller: _pairCodeController,
                 textCapitalization: TextCapitalization.characters,
                 decoration: InputDecoration(
-                  labelText: 'Mã cặp một lần (không phát công khai)',
-                  hintText: 'VD: PAIR26',
+                  labelText: 'Mã ghép thử',
+                  helperText: 'Hai máy nhập cùng mã này (mã không gửi trực tiếp ra ngoài).',
+                  suffixIcon: IconButton(
+                    tooltip: 'Tạo mã mới',
+                    onPressed: () {
+                      setState(() {
+                        _pairCodeController.text = _generateFreshTestCode();
+                        _validationError = null;
+                      });
+                    },
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -290,7 +322,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
               const SizedBox(height: 12),
             ],
             const Text(
-              'Vị trí màn hình cuốn sách',
+              'Chọn trang trên máy này',
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -312,7 +344,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
             ),
             const SizedBox(height: 14),
             const Text(
-              'Số ảnh cho phiên đọc này (tối đa 30 ảnh)',
+              'Số ảnh muốn xem (tối đa 30 ảnh)',
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -322,25 +354,25 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
               children: [
                 if (maxAllowed > 0)
                   ChoiceChip(
-                    label: Text('$maxAllowed ảnh (tối đa)'),
+                    label: Text('$maxAllowed ảnh'),
                     selected: _photoCount == maxAllowed,
                     onSelected: (_) => setState(() => _photoCount = maxAllowed),
                   ),
                 if (oddOption > 1 && oddOption != maxAllowed)
                   ChoiceChip(
-                    label: Text('$oddOption ảnh (số lẻ)'),
+                    label: Text('$oddOption ảnh'),
                     selected: _photoCount == oddOption,
                     onSelected: (_) => setState(() => _photoCount = oddOption),
                   ),
                 if (maxAllowed >= 5)
                   ChoiceChip(
-                    label: const Text('5 ảnh (test nhanh)'),
+                    label: const Text('5 ảnh'),
                     selected: _photoCount == 5,
                     onSelected: (_) => setState(() => _photoCount = 5),
                   ),
                 if (maxAllowed >= 1 && maxAllowed != 1)
                   ChoiceChip(
-                    label: const Text('1 ảnh (biên lẻ)'),
+                    label: const Text('1 ảnh'),
                     selected: _photoCount == 1,
                     onSelected: (_) => setState(() => _photoCount = 1),
                   ),
@@ -377,9 +409,7 @@ class _BookEntrySheetState extends State<BookEntrySheet> {
                           : Icons.play_arrow_rounded,
                     ),
                     label: Text(
-                      _mode == BookSessionMode.realBle
-                          ? 'Bắt đầu ghép (BLE)'
-                          : 'Mở Mô phỏng',
+                      _mode == BookSessionMode.realBle ? 'Kết nối' : 'Mở thử',
                     ),
                   ),
                 ),

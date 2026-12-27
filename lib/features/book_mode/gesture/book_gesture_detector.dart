@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:meta/meta.dart';
 import 'package:nearby_book/events.dart';
 
-import '../../../../core/config/app_config.dart';
+import 'package:album_cap_doi/core/config/app_config.dart';
 
 enum GesturePhase {
   uncalibrated,

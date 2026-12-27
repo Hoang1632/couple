@@ -28,9 +28,10 @@ class AlbumPhoto {
   /// Voluntary human-readable place label (nullable; GPS not required).
   final String? locationLabel;
 
-  /// Formatted date in local display style (DD/MM/YYYY · HH:mm).
-  String formattedLocalDateTime() {
-    final local = capturedAtUtc.toLocal();
+  /// Formatted date in fixed couple timezone (`Asia/Ho_Chi_Minh`, UTC+7)
+  /// so calendar grouping, Recap periods, and photo timestamps always agree (DD/MM/YYYY · HH:mm).
+  String formattedLocalDateTime({Duration offset = const Duration(hours: 7)}) {
+    final local = capturedAtUtc.toUtc().add(offset);
     final dd = local.day.toString().padLeft(2, '0');
     final mm = local.month.toString().padLeft(2, '0');
     final hh = local.hour.toString().padLeft(2, '0');

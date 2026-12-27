@@ -29,9 +29,9 @@ class ProfileSettingsScreen extends StatelessWidget {
       initialDate: state.anniversaryDate,
       firstDate: DateTime(2015, 1, 1),
       lastDate: state.nowUtc,
-      helpText: 'Chọn ngày bắt đầu yêu',
+      helpText: 'Chọn ngày kỷ niệm',
       cancelText: 'Hủy',
-      confirmText: 'Lưu thay đổi',
+      confirmText: 'Lưu',
     );
     if (picked != null) {
       state.setAnniversaryDate(picked);
@@ -40,7 +40,6 @@ class ProfileSettingsScreen extends StatelessWidget {
 
   void _openFriendsSheet(BuildContext context) {
     var filter = 'all';
-    final pool = state.cameraSamplePool;
 
     showModalBottomSheet<void>(
       context: context,
@@ -67,7 +66,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              'Danh sách bạn bè (${state.totalFriendsCount})',
+                              'Bạn bè (${state.totalFriendsCount})',
                               style: const TextStyle(
                                 fontSize: 16.5,
                                 fontWeight: FontWeight.w700,
@@ -89,7 +88,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                           children: [
                             if (state.isOfficiallyPaired) ...[
                               const Text(
-                                'Hai người đang yêu nhau (Ưu tiên)',
+                                'Hai bạn',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -117,12 +116,8 @@ class ProfileSettingsScreen extends StatelessWidget {
                                 child: Row(
                                   children: [
                                     _overlappingPhotoAvatars(
-                                      pool.length >= 2
-                                          ? pool[0].assetPath
-                                          : null,
-                                      pool.length >= 2
-                                          ? pool[1].assetPath
-                                          : null,
+                                      state.currentUserAvatarAsset,
+                                      state.partnerAvatarAsset,
                                       'A',
                                       'M',
                                     ),
@@ -133,7 +128,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                                             CrossAxisAlignment.start,
                                         children: [
                                           const Text(
-                                            'Bạn & Người ấy',
+                                            'Bạn và người ấy',
                                             style: TextStyle(
                                               fontSize: 14,
                                               fontWeight: FontWeight.w700,
@@ -142,7 +137,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            '${state.loveDaysCount} ngày • ${state.publicCoupleBadge ? 'Đang hiện với bạn bè' : 'Đang ẩn chế độ đôi'}',
+                                            '${state.loveDaysCount} ngày · ${state.publicCoupleBadge ? 'Đang hiện kết nối' : 'Đang ẩn với bạn bè'}',
                                             style: const TextStyle(
                                               fontSize: 12,
                                               color: Color(0xFFD9D4CC),
@@ -214,12 +209,8 @@ class ProfileSettingsScreen extends StatelessWidget {
                               ...coupleFriends.asMap().entries.map((entry) {
                                 final i = entry.key;
                                 final cf = entry.value;
-                                final p1 = pool.length > (i * 2 + 2)
-                                    ? pool[i * 2 + 2].assetPath
-                                    : null;
-                                final p2 = pool.length > (i * 2 + 3)
-                                    ? pool[i * 2 + 3].assetPath
-                                    : null;
+                                final p1 = state.friendAvatarAsset(i * 2 + 2);
+                                final p2 = state.friendAvatarAsset(i * 2 + 3);
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 8),
                                   child: Container(
@@ -258,7 +249,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                                               ),
                                               Text(
                                                 cf.note ??
-                                                    'Không có quyền xem album của bạn',
+                                                    'Album chỉ dành cho hai bạn.',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
@@ -282,7 +273,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                                                 BorderRadius.circular(999),
                                           ),
                                           child: Text(
-                                            'Đôi • ${cf.daysTogether ?? 90}n',
+                                            '${cf.daysTogether ?? 90} ngày',
                                             style: const TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w700,
@@ -338,8 +329,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                                                 ),
                                               ),
                                               Text(
-                                                sf.note ??
-                                                    'Tách biệt hoàn toàn khỏi album chung',
+                                                sf.note ?? '',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
@@ -451,20 +441,19 @@ class ProfileSettingsScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AlbumTheme.card,
-        title: const Text('Rời cặp & Thu hồi chia sẻ'),
+        title: const Text('Ngừng kết nối'),
         content: const Text(
-          'Thao tác này không phụ thuộc phiếu của đối phương. '
-          'Khi rời cặp, bạn chuyển về album cá nhân riêng và không còn xem album chung.',
+          'Bạn có thể ngừng kết nối bất cứ lúc nào. Khi xác nhận, bạn sẽ chuyển về album riêng và không còn xem album chung; thao tác này không tự xóa toàn bộ album.',
         ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Hủy (Mặc định)'),
+            child: const Text('Hủy'),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: TextButton.styleFrom(foregroundColor: AlbumTheme.danger),
-            child: const Text('Xác nhận rời cặp'),
+            child: const Text('Ngừng kết nối'),
           ),
         ],
       ),
@@ -474,25 +463,46 @@ class ProfileSettingsScreen extends StatelessWidget {
     }
   }
 
+  /// Independent 2-step Burn confirmation flow with snapshot validation (P1-11 & Section 2.4).
   Future<void> _startTwoStepBurnFlow(BuildContext context) async {
+    final pendingSnapshot = state.effectivePendingBurnRequest;
+    final expectingSecondVote =
+        pendingSnapshot != null && !state.hasCurrentUserVotedBurn;
+    final snapshotReqId = pendingSnapshot?.id;
+    final snapshotAlbumVer = state.albumVersion;
+    final snapshotMemberVer = state.membershipVersion;
+
     final step1 = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AlbumTheme.card,
-        title: Text(
-          'Khép lại cuốn album? · Bước 1/2 (${state.currentUserDisplay})',
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Bước 1/2',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AlbumTheme.textSecondary,
+              ),
+            ),
+            SizedBox(height: 2),
+            Text(ViStrings.burnStep1Title),
+          ],
         ),
         content: const Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              ViStrings.burnWarningPrompt,
+              ViStrings.burnStep1Body,
               style: TextStyle(fontSize: 13.5, height: 1.45),
             ),
             SizedBox(height: 10),
             Text(
-              ViStrings.burnHonestLimit,
+              ViStrings.burnLimitNote,
               style: TextStyle(
                 fontSize: 12.5,
                 color: AlbumTheme.textSecondary,
@@ -505,50 +515,61 @@ class ProfileSettingsScreen extends StatelessWidget {
           FilledButton(
             key: const Key('burn_step1_cancel_btn'),
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Hủy (Mặc định)'),
+            child: const Text('Hủy'),
           ),
           TextButton(
             key: const Key('burn_step1_continue_btn'),
             onPressed: () => Navigator.of(ctx).pop(true),
             style: TextButton.styleFrom(foregroundColor: AlbumTheme.danger),
-            child: const Text('Tiếp tục bước 2/2'),
+            child: const Text('Tiếp tục'),
           ),
         ],
       ),
     );
     if (step1 != true || !context.mounted) return;
 
-    final isSecondVote =
-        state.activeBurnVoteCount == 1 && !state.hasCurrentUserVotedBurn;
     final step2 = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AlbumTheme.card,
-        title: Text(
-          'Xác nhận lần cuối · Bước 2/2 (${state.currentUserDisplay})',
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Bước 2/2',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AlbumTheme.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              expectingSecondVote
+                  ? 'Xác nhận đốt album'
+                  : 'Gửi yêu cầu đốt album',
+            ),
+          ],
         ),
         content: Text(
-          isSecondVote
-              ? 'Người kia đã xác nhận trước đó (1/2 phiếu). Nếu bạn xác nhận lần 2 này, '
-                  'yêu cầu sẽ đủ 2/2 phiếu và khóa/xóa sạch album chung ngay lập tức.'
-              : 'Chỉ 1 phiếu sẽ không xóa ảnh. Bạn có thể hủy yêu cầu bất cứ lúc nào '
-                  'trước khi đối phương tự xác nhận 2 bước trên máy của họ.',
+          expectingSecondVote
+              ? ViStrings.burnStep2SecondBody
+              : ViStrings.burnStep2FirstBody,
           style: const TextStyle(fontSize: 13.5, height: 1.45),
         ),
         actions: [
           FilledButton(
             key: const Key('burn_step2_cancel_btn'),
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Hủy (Mặc định)'),
+            child: const Text('Hủy'),
           ),
           TextButton(
             key: const Key('burn_step2_confirm_btn'),
             onPressed: () => Navigator.of(ctx).pop(true),
             style: TextButton.styleFrom(foregroundColor: AlbumTheme.danger),
             child: Text(
-              isSecondVote
-                  ? 'Đồng ý khép lại album (2/2)'
-                  : 'Gửi phiếu xác nhận (1/2)',
+              expectingSecondVote ? 'Xác nhận đốt album' : 'Gửi yêu cầu',
             ),
           ),
         ],
@@ -557,16 +578,22 @@ class ProfileSettingsScreen extends StatelessWidget {
 
     if (step2 != true || !context.mounted) return;
 
-    final result = state.confirmBurnAfterTwoSteps();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result == BurnRequestStatus.deleted
-              ? 'Đủ 2/2 phiếu xác nhận. Album chung mẫu đã bị khóa & xóa trên mọi màn hình.'
-              : 'Đã ghi nhận phiếu 1/2 của ${state.currentUserDisplay}. Album vẫn nguyên vẹn chờ người kia xác nhận 2 bước.',
-        ),
-      ),
+    final result = state.confirmBurnAfterTwoSteps(
+      expectedRequestId: snapshotReqId,
+      expectedAlbumVersion: snapshotAlbumVer,
+      expectedMembershipVersion: snapshotMemberVer,
+      expectingSecondVote: expectingSecondVote,
     );
+    final msg = switch (result) {
+      BurnRequestStatus.deleted => ViStrings.burnCompleted,
+      BurnRequestStatus.pending =>
+        'Đã gửi yêu cầu đốt album. Đang chờ người ấy xác nhận.',
+      BurnRequestStatus.expired =>
+        'Yêu cầu trước đã hết hạn. Cuốn album vẫn được giữ nguyên.',
+      _ =>
+        'Trạng thái album vừa thay đổi nên yêu cầu chưa được thực hiện. Hãy xem lại nếu bạn vẫn muốn tiếp tục.',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   void _showPrivacyInfo(BuildContext context) {
@@ -574,12 +601,12 @@ class ProfileSettingsScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AlbumTheme.card,
-        title: const Text('Quyền riêng tư & Dữ liệu'),
+        title: const Text('Quyền riêng tư và dữ liệu'),
         content: const Text(
-          '${ViStrings.mockHeaderLabel}.\n\n'
-          '• Album cá nhân và Album cặp đôi tách biệt hoàn toàn.\n'
-          '• Chế độ hiển thị đôi với bạn bè mặc định TẮT.\n'
-          '• Đốt album chung luôn yêu cầu 2 bước xác nhận độc lập từ cả 2 người.',
+          '${ViStrings.demoBanner}.\n\n'
+          '• Album riêng và album chung tách biệt hoàn toàn.\n'
+          '• Hiện kết nối với bạn bè mặc định tắt; không chia sẻ ảnh hoặc kỷ niệm.\n'
+          '• Đốt album luôn cần cả hai xác nhận hai bước.',
           style: TextStyle(fontSize: 13, height: 1.45),
         ),
         actions: [
@@ -598,13 +625,10 @@ class ProfileSettingsScreen extends StatelessWidget {
       animation: state,
       builder: (context, _) {
         final stage = state.relationshipStage;
-        final pool = state.cameraSamplePool;
-        final avatarAsset = pool.length >= 2
-            ? pool[state.qaRole == QaDeviceRole.personA ? 0 : 1].assetPath
-            : null;
-        final roleHandle = state.qaRole == QaDeviceRole.personA
-            ? 'album.capdoi/an-minh'
-            : 'album.capdoi/minh-an';
+        final avatarAsset = state.currentUserAvatarAsset;
+        final roleHandle = state.isOfficiallyPaired
+            ? 'An & Minh · ${state.loveDaysCount} ngày'
+            : state.currentUserName;
 
         return Scaffold(
           backgroundColor: const Color(0xFF141210),
@@ -728,27 +752,25 @@ class ProfileSettingsScreen extends StatelessWidget {
                           _quickCircleAction(
                             key: const Key('open_friends_sheet_btn'),
                             icon: Icons.people_alt_rounded,
-                            label: '${state.totalFriendsCount} người bạn',
+                            label: 'Bạn bè',
                             onTap: () => _openFriendsSheet(context),
                           ),
                           _quickCircleAction(
                             key: const Key('open_qa_sheet_btn'),
-                            icon: Icons.qr_code_2_rounded,
-                            label: state.qaRole == QaDeviceRole.personA
-                                ? 'QA · Máy A'
-                                : 'QA · Máy B',
+                            icon: Icons.tune_rounded,
+                            label: 'Thử QA',
                             onTap: onOpenQaSheet,
                           ),
                           _quickCircleAction(
                             icon: Icons.calendar_today_rounded,
-                            label: 'Ngày yêu',
+                            label: 'Ngày kỷ niệm',
                             onTap: state.isOfficiallyPaired
                                 ? () => _pickAnniversaryDate(context)
                                 : null,
                           ),
                           _quickCircleAction(
-                            icon: Icons.ios_share_rounded,
-                            label: 'Quyền riêng tư',
+                            icon: Icons.lock_outline_rounded,
+                            label: 'Riêng tư',
                             onTap: () => _showPrivacyInfo(context),
                           ),
                         ],
@@ -1067,10 +1089,17 @@ class ProfileSettingsScreen extends StatelessWidget {
                                   ? state.setPublicCoupleBadge
                                   : null,
                               title: const Text(
-                                'Hiện Chế độ đôi với bạn bè',
+                                'Hiện kết nối của hai bạn',
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                'Chỉ hiện trạng thái kết nối, không chia sẻ ảnh hoặc kỷ niệm.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AlbumTheme.textSecondary,
                                 ),
                               ),
                             ),
@@ -1084,10 +1113,17 @@ class ProfileSettingsScreen extends StatelessWidget {
                               value: state.streakReminderEnabled,
                               onChanged: state.setStreakReminderEnabled,
                               title: const Text(
-                                'Nhắc giữ chuỗi mỗi ngày',
+                                'Nhắc lưu kỷ niệm',
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                'Bạn có thể tắt bất cứ lúc nào.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AlbumTheme.textSecondary,
                                 ),
                               ),
                             ),
@@ -1095,7 +1131,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                             _settingsRow(
                               key: const Key('profile_anniversary_btn'),
                               icon: Icons.cake_outlined,
-                              label: 'Ngày bắt đầu yêu',
+                              label: 'Ngày kỷ niệm',
                               trailingText: AlbumAppState.formatDdMmYyyy(
                                 state.anniversaryDate,
                               ),
@@ -1107,8 +1143,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                             const Divider(height: 1, indent: 52),
                             _settingsRow(
                               icon: Icons.cloud_outlined,
-                              label: 'Dung lượng ước tính',
-                              trailingText: ViStrings.storageEstimateLabel,
+                              label: ViStrings.storageEstimateLabel,
                               showChevron: false,
                               onTap: null,
                             ),
@@ -1177,8 +1212,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                               _settingsRow(
                                 key: const Key('profile_leave_couple_btn'),
                                 icon: Icons.logout_rounded,
-                                label: 'Rời cặp & Thu hồi chia sẻ',
-                                trailingText: 'Độc lập',
+                                label: 'Ngừng kết nối',
                                 onTap: () => _confirmLeaveCouple(context),
                               ),
                               const Divider(height: 1, indent: 52),
@@ -1186,13 +1220,13 @@ class ProfileSettingsScreen extends StatelessWidget {
                                 key: const Key('profile_burn_btn'),
                                 icon: Icons.delete_forever_outlined,
                                 iconColor: AlbumTheme.danger,
-                                label: 'Đốt album chung',
+                                label: ViStrings.burnAlbum,
                                 labelColor: AlbumTheme.danger,
                                 trailingText: state.isSharedAlbumDeleted
-                                    ? 'Đã khóa (2/2)'
+                                    ? 'Đã xóa (mẫu)'
                                     : state.activeBurnVoteCount == 1
-                                        ? 'Đang chờ (1/2)'
-                                        : 'Cần 2 người',
+                                        ? 'Đang chờ người ấy xác nhận'
+                                        : 'Cần cả hai xác nhận',
                                 trailingColor: AlbumTheme.danger,
                                 onTap: state.isSharedAlbumDeleted
                                     ? null
@@ -1207,8 +1241,22 @@ class ProfileSettingsScreen extends StatelessWidget {
                                     width: double.infinity,
                                     child: FilledButton(
                                       key: const Key('profile_cancel_burn_btn'),
-                                      onPressed: state.cancelOrRejectBurnRequest,
-                                      child: const Text('Hủy yêu cầu đốt album'),
+                                      onPressed: () {
+                                        state.cancelOrRejectBurnRequest();
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              ViStrings.burnEndedKeepAlbum,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        state.hasCurrentUserVotedBurn
+                                            ? 'Hủy yêu cầu đốt album'
+                                            : 'Từ chối yêu cầu đốt album',
+                                      ),
                                     ),
                                   ),
                                 ),

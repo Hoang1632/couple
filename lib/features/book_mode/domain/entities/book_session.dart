@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 
 import '../../../album/domain/entities/album_photo.dart';
@@ -26,6 +29,18 @@ class BookSessionManifest {
 
   List<String> get mediaIds =>
       photos.map((p) => p.id).toList(growable: false);
+
+  /// Deterministic SHA-256 fingerprint of (albumId, albumVersion, ordered mediaIds).
+  /// Guarantees two devices cannot pair on mismatched counts or ordering.
+  String get manifestHash {
+    final canonical = <String>[
+      'MANIFEST_V1',
+      albumId,
+      '$albumVersion',
+      ...mediaIds,
+    ].join('|');
+    return sha256.convert(utf8.encode(canonical)).toString();
+  }
 
   BookSpread spreadAt(int spreadIndex) => BookSpread.at(
         manifestPhotos: photos,
@@ -66,6 +81,27 @@ class BookConsentTicket {
 
   bool isActiveAt(DateTime nowUtc) =>
       revokedAtUtc == null && !nowUtc.isAfter(expiresAtUtc);
+
+  BookConsentTicket copyWith({
+    String? sessionId,
+    String? nonce,
+    DateTime? revokedAtUtc,
+  }) {
+    return BookConsentTicket(
+      sessionId: sessionId ?? this.sessionId,
+      coupleId: coupleId,
+      albumId: albumId,
+      albumVersion: albumVersion,
+      membershipVersion: membershipVersion,
+      userId: userId,
+      deviceId: deviceId,
+      pairCode: pairCode,
+      nonce: nonce ?? this.nonce,
+      consentedAtUtc: consentedAtUtc,
+      expiresAtUtc: expiresAtUtc,
+      revokedAtUtc: revokedAtUtc ?? this.revokedAtUtc,
+    );
+  }
 }
 
 /// Snapshot emitted by [BookModeController] for UI and tests.
@@ -85,6 +121,7 @@ class BookSessionSnapshot {
     required this.lastRssiDbm,
     required this.clockOffsetMs,
     required this.statusMessage,
+    this.sensorAvailable = true,
     this.errorMessage,
     this.pendingSeq,
     this.pendingSpreadIndex,
@@ -103,6 +140,7 @@ class BookSessionSnapshot {
   final int? lastRssiDbm;
   final int clockOffsetMs;
   final String statusMessage;
+  final bool sensorAvailable;
   final String? errorMessage;
   final int? pendingSeq;
   final int? pendingSpreadIndex;
@@ -110,7 +148,10 @@ class BookSessionSnapshot {
   BookSpread get currentSpread => manifest.spreadAt(committedSpreadIndex);
 
   bool get canFlipByGesture =>
-      stage == BookModeStage.ready && isCalibrated && peerConnected;
+      stage == BookModeStage.ready &&
+      isCalibrated &&
+      sensorAvailable &&
+      peerConnected;
 
   bool get canFlipManually =>
       (stage == BookModeStage.ready ||

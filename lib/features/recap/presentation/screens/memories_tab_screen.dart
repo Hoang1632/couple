@@ -33,22 +33,38 @@ class MemoriesTabScreen extends StatefulWidget {
 class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
   late int _year;
   late int _month;
+  late int _lastClockYear;
+  late int _lastClockMonth;
 
   @override
   void initState() {
     super.initState();
-    _year = widget.state.nowUtc.year;
-    _month = widget.state.nowUtc.month;
+    final localNow = widget.state.nowCoupleLocal;
+    _year = localNow.year;
+    _month = localNow.month;
+    _lastClockYear = localNow.year;
+    _lastClockMonth = localNow.month;
+    widget.state.addListener(_syncMonthFromClock);
+  }
+
+  void _syncMonthFromClock() {
+    final localNow = widget.state.nowCoupleLocal;
+    if (localNow.year != _lastClockYear || localNow.month != _lastClockMonth) {
+      _lastClockYear = localNow.year;
+      _lastClockMonth = localNow.month;
+      if (mounted) {
+        setState(() {
+          _year = localNow.year;
+          _month = localNow.month;
+        });
+      }
+    }
   }
 
   @override
-  void didUpdateWidget(covariant MemoriesTabScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.state.nowUtc.year != widget.state.nowUtc.year ||
-        oldWidget.state.nowUtc.month != widget.state.nowUtc.month) {
-      _year = widget.state.nowUtc.year;
-      _month = widget.state.nowUtc.month;
-    }
+  void dispose() {
+    widget.state.removeListener(_syncMonthFromClock);
+    super.dispose();
   }
 
   void _shiftMonth(int delta) {
@@ -83,7 +99,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                   children: [
                     const Expanded(
                       child: Text(
-                        'Kho kỷ niệm đã mở',
+                        'Xem lại kỷ niệm',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
@@ -91,7 +107,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Đóng Kho Recap',
+                      tooltip: 'Đóng',
                       onPressed: () => Navigator.of(ctx).pop(),
                       icon: const Icon(Icons.close),
                     ),
@@ -99,7 +115,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Các kỳ 3 / 6 / 9 / 12 tháng đã đạt luôn được lưu tại đây ngay cả sau khi thẻ Rewind 72 giờ ẩn đi.',
+                  'Các mốc 3, 6, 9, 12 tháng đã qua luôn được lưu tại đây để hai bạn xem lại bất cứ lúc nào.',
                   style: TextStyle(
                     fontSize: 12.5,
                     color: AlbumTheme.textSecondary,
@@ -111,7 +127,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 20),
                     child: Text(
-                      'Chưa có mốc Recap nào được tạo.',
+                      'Chưa đến mốc kỷ niệm nào.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AlbumTheme.textSecondary),
                     ),
@@ -191,12 +207,12 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
           builder: (ctx, _) {
             final st = s.streakSummary;
             final coupleText = !s.isOfficiallyPaired
-                ? 'Chưa ghép'
+                ? 'Chưa kết nối'
                 : st.isCoupleStreakUnlocked
                     ? '${st.coupleCurrentDays} ngày'
                     : st.couplePendingDays > 0
-                        ? 'Chờ ${st.couplePendingDays}/3'
-                        : '0 ngày';
+                        ? '${st.couplePendingDays}/3 ngày'
+                        : 'Bắt đầu hôm nay';
 
             return SafeArea(
               child: SingleChildScrollView(
@@ -209,7 +225,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                       children: [
                         const Expanded(
                           child: Text(
-                            'Chuỗi giữ kỷ niệm',
+                            'Giữ chuỗi',
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w700,
@@ -236,9 +252,9 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'Cá nhân (${s.qaRole == QaDeviceRole.personA ? 'Bạn' : 'Người ấy'})',
-                                  style: const TextStyle(
+                                const Text(
+                                  'Chuỗi của bạn',
+                                  style: TextStyle(
                                     fontSize: 12,
                                     color: AlbumTheme.textSecondary,
                                   ),
@@ -254,7 +270,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 const Text(
-                                  '1 ảnh/ngày là đủ',
+                                  'Mỗi ngày lưu một ảnh là đủ.',
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: AlbumTheme.textSecondary,
@@ -286,14 +302,14 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                                 Text(
                                   coupleText,
                                   style: const TextStyle(
-                                    fontSize: 20,
+                                    fontSize: 18,
                                     fontWeight: FontWeight.w800,
                                     color: Colors.white,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 const Text(
-                                  'Mở sau 3 ngày cùng đăng',
+                                  'Cả hai cùng lưu ảnh trong 3 ngày liên tiếp để bắt đầu chuỗi chung.',
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: AlbumTheme.textSecondary,
@@ -315,14 +331,14 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                         value: s.streakReminderEnabled,
                         onChanged: s.setStreakReminderEnabled,
                         title: const Text(
-                          'Nhắc giữ chuỗi',
+                          'Nhắc lưu kỷ niệm',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         subtitle: const Text(
-                          'Có thể tắt để không áp lực',
+                          'Bạn có thể tắt bất cứ lúc nào.',
                           style: TextStyle(
                             fontSize: 12,
                             color: AlbumTheme.textSecondary,
@@ -482,10 +498,12 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
     required bool isPrimaryMonth,
   }) {
     final s = widget.state;
+    final localToday = s.nowCoupleLocal;
     final Map<int, List<AlbumPhoto>> byDay = <int, List<AlbumPhoto>>{};
     for (final p in allPhotos) {
-      if (p.capturedAtUtc.year == year && p.capturedAtUtc.month == month) {
-        byDay.putIfAbsent(p.capturedAtUtc.day, () => <AlbumPhoto>[]).add(p);
+      final d = AlbumAppState.toCoupleDateOnly(p.capturedAtUtc);
+      if (d.year == year && d.month == month) {
+        byDay.putIfAbsent(d.day, () => <AlbumPhoto>[]).add(p);
       }
     }
 
@@ -566,9 +584,9 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
               }
               final dayNum = cellIdx - leadingBlanks + 1;
               final dayPhotos = byDay[dayNum] ?? const <AlbumPhoto>[];
-              final isToday = year == s.nowUtc.year &&
-                  month == s.nowUtc.month &&
-                  dayNum == s.nowUtc.day;
+              final isToday = year == localToday.year &&
+                  month == localToday.month &&
+                  dayNum == localToday.day;
               final isMilestoneGift = isPrimaryMonth &&
                   dayPhotos.isEmpty &&
                   dayNum == s.anniversaryDate.day;
@@ -723,10 +741,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
   Widget build(BuildContext context) {
     final s = widget.state;
     final photos = s.activeMedia;
-    final pool = s.cameraSamplePool;
-    final avatarAsset = pool.length >= 2
-        ? pool[s.qaRole == QaDeviceRole.personA ? 0 : 1].assetPath
-        : null;
+    final avatarAsset = s.currentUserAvatarAsset;
 
     final activeReminder = s.activeReminderRecap;
     final upcoming = s.nextUpcomingRecap;
@@ -812,7 +827,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                   ),
                   SizedBox(height: 8),
                   Text(
-                    'Dữ liệu mẫu của album chung đã bị khóa. Mở Hồ sơ → Bảng QA để khôi phục dữ liệu mẫu nếu muốn thử lại.',
+                    'Cuốn album đã khép lại.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12.5,
@@ -867,11 +882,10 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'REWIND · ${activeReminder.period.milestoneMonths} THÁNG',
+                            '${activeReminder.period.milestoneMonths} tháng bên nhau · Gợi nhắc còn ${(activeReminder.hoursRemainingInReminder / 24).ceil()} ngày',
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1,
                               color: AlbumTheme.recapInk,
                             ),
                           ),
@@ -968,22 +982,22 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Mốc Rewind ${upcoming.milestoneMonths} tháng sắp tới',
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                            Text(
+                              'Kỷ niệm tiếp theo vào ${AlbumAppState.formatDdMmYyyy(upcoming.targetDate)}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Dự kiến ${AlbumAppState.formatDdMmYyyy(upcoming.targetDate)}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AlbumTheme.textSecondary,
+                            const SizedBox(height: 3),
+                            Text(
+                              'Mốc ${upcoming.milestoneMonths} tháng bên nhau',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AlbumTheme.textSecondary,
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -1069,7 +1083,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                   key: const Key('recap_archive_btn'),
                   onPressed: _openRecapArchive,
                   child: Text(
-                    'Kho kỷ niệm đã mở (${allRecaps.length})',
+                    'Xem lại kỷ niệm (${allRecaps.length})',
                     style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,

@@ -53,10 +53,11 @@ class _BookReaderScreenState extends State<BookReaderScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
+    if (state == AppLifecycleState.inactive) {
+      _ctrl.handleAppPausedOrLocked(isTransientInactive: true);
+    } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      _ctrl.handleAppPausedOrLocked();
+      _ctrl.handleAppPausedOrLocked(isTransientInactive: false);
     }
   }
 
@@ -185,7 +186,7 @@ class _BookReaderScreenState extends State<BookReaderScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Book Mode · ${snap.manifest.totalPhotos} ảnh',
+                                'Cuốn album · ${snap.manifest.totalPhotos} ảnh',
                                 style: const TextStyle(
                                   color: AlbumTheme.textPrimary,
                                   fontSize: 16.5,
@@ -193,7 +194,7 @@ class _BookReaderScreenState extends State<BookReaderScreen>
                                 ),
                               ),
                               Text(
-                                'Cặp trang ${spread.spreadIndex + 1} / ${spread.totalSpreads} · ${spread.pageNumberLabel(snap.manifest.totalPhotos)}',
+                                '${spread.pageNumberLabel(snap.manifest.totalPhotos)} · ${snap.manifest.totalPhotos} ảnh',
                                 style: const TextStyle(
                                   color: AlbumTheme.amberGold,
                                   fontSize: 12.5,
@@ -207,7 +208,7 @@ class _BookReaderScreenState extends State<BookReaderScreen>
                           key: const Key('book_exit_btn'),
                           onPressed: _handleExit,
                           icon: const Icon(Icons.close, size: 18),
-                          label: const Text('Thoát phiên'),
+                          label: const Text('Đóng cuốn album'),
                         ),
                       ],
                     ),
@@ -254,7 +255,7 @@ class _BookReaderScreenState extends State<BookReaderScreen>
                               key: const Key('book_calibrate_btn'),
                               onPressed: _ctrl.calibrateNow,
                               icon: const Icon(Icons.screen_rotation_alt),
-                              label: const Text('Hiệu chỉnh góc nghỉ'),
+                              label: const Text('Sẵn sàng'),
                             ),
                           ),
                         ],
@@ -268,7 +269,7 @@ class _BookReaderScreenState extends State<BookReaderScreen>
                         key: const Key('ble_reconnect_btn'),
                         onPressed: _ctrl.retryBleReconnect,
                         icon: const Icon(Icons.refresh_rounded),
-                        label: const Text('Thử kết nối lại Bluetooth'),
+                        label: const Text('Kết nối lại'),
                       ),
                       const SizedBox(height: 10),
                     ],
@@ -405,7 +406,7 @@ class _BookReaderScreenState extends State<BookReaderScreen>
             ),
             const SizedBox(height: 12),
             const Text(
-              'Không tự ghép khi chỉ một bên bấm. Chuyển nền hoặc bấm Thoát phiên sẽ dừng kết nối ngay.',
+              'Hai bạn cùng bấm mở trên điện thoại của mình. Rời ứng dụng sẽ tự đóng cuốn album.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AlbumTheme.textSecondary, fontSize: 12.5),
             ),
@@ -445,7 +446,7 @@ class _BookReaderScreenState extends State<BookReaderScreen>
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _handleExit,
-              child: const Text('Quay về an toàn'),
+              child: const Text('Về album'),
             ),
           ],
         ),

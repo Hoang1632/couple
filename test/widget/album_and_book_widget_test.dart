@@ -71,7 +71,7 @@ class _MockNearbyBookPlatform implements NearbyBookPlatform {
 
 void main() {
   testWidgets(
-      'v1.3 3-Tab Shell (Camera -> Kỷ niệm -> Book Mô phỏng -> flip to odd endpaper -> Exit)',
+      'v1.3 3-Tab Shell (Chụp ảnh -> Kỷ niệm -> Cuốn album Thử 1 máy -> flip to endpaper -> Đóng)',
       (tester) async {
     final mockPlatform = _MockNearbyBookPlatform(
       status: const BleCapabilityStatus(
@@ -89,19 +89,20 @@ void main() {
     await tester.pumpWidget(AlbumCapDoiApp(nearbyBookPlatform: mockPlatform));
     await tester.pumpAndSettle();
 
-    // 1. Default tab is Camera (center), with status pill + shutter + history row
+    // 1. Default tab is Chụp ảnh (center), with single slim demo banner + status pill + shutter
+    expect(find.text(ViStrings.demoBanner), findsOneWidget);
     expect(find.byKey(const Key('camera_status_pill')), findsOneWidget);
     expect(find.byKey(const Key('cam_shutter_btn')), findsOneWidget);
     expect(find.byKey(const Key('camera_history_bar')), findsOneWidget);
 
-    // 2. Switch to Left tab (Kỷ niệm): dot-matrix month calendar + pink Rewind card
+    // 2. Switch to Left tab (Kỷ niệm): dot-matrix month calendar + 9-month Recap card
     await tester.tap(find.byKey(const Key('nav_memories_tab')));
     await tester.pumpAndSettle();
     expect(find.textContaining('tháng 12 2026'), findsOneWidget);
     expect(find.byKey(const Key('recap_reminder_card')), findsOneWidget);
     expect(find.text('Chơi'), findsOneWidget);
 
-    // 3. Switch to Right tab (Book) -> Mở album cùng nhau -> Cancel -> Re-open -> Mô phỏng 5 ảnh
+    // 3. Switch to Right tab (Cuốn album) -> Mở album cùng nhau -> Cancel -> Re-open -> Thử trên một máy 5 ảnh
     await tester.tap(find.byKey(const Key('nav_book_tab')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('open_book_together_btn')), findsOneWidget);
@@ -114,45 +115,45 @@ void main() {
 
     await tester.tap(find.byKey(const Key('open_book_together_btn')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mô phỏng 1 máy'));
+    await tester.tap(find.text('Thử trên một máy'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('5 ảnh (test nhanh)'));
-    await tester.tap(find.text('5 ảnh (test nhanh)'));
+    await tester.ensureVisible(find.text('5 ảnh'));
+    await tester.tap(find.text('5 ảnh'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('book_entry_confirm_btn')));
     await tester.tap(find.byKey(const Key('book_entry_confirm_btn')));
-    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle(const Duration(milliseconds: 500));
 
-    // 4. Simulation banner & Cặp trang 1 / 3 visible (no raw seq jargon)
+    // 4. Simulation banner & Trang 1 – 2 visible (zero raw seq/dBm jargon)
     expect(find.byKey(const Key('simulation_banner')), findsOneWidget);
     expect(find.text(ViStrings.simulationBanner), findsOneWidget);
-    expect(find.textContaining('Cặp trang 1 / 3'), findsOneWidget);
+    expect(find.textContaining('Trang 1 – 2'), findsOneWidget);
 
-    // 5. Flip via manual Next to 2/3, then simulated fold-open to 3/3 (odd closing endpaper)
+    // 5. Flip via manual Next to 3 – 4, then simulated fold-open to 5 (odd closing endpaper)
     await tester.tap(find.byKey(const Key('book_next_btn')));
-    await tester.pumpAndSettle(const Duration(milliseconds: 500));
-    expect(find.textContaining('Cặp trang 2 / 3'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(milliseconds: 600));
+    expect(find.textContaining('Trang 3 – 4'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('sim_gesture_next_btn')));
-    await tester.pumpAndSettle(const Duration(milliseconds: 500));
-    expect(find.textContaining('Cặp trang 3 / 3'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(milliseconds: 600));
+    expect(find.textContaining('Trang 5 / 5'), findsAtLeastNWidgets(1));
 
     await tester.tap(find.byKey(const Key('sim_switch_side_btn')));
     await tester.pumpAndSettle();
-    expect(find.text('Trang gấp cuối phiên'), findsOneWidget);
+    expect(find.text('Trang cuối'), findsOneWidget);
 
     // Next disabled at end of list (no wrap-around)
     final nextBtn =
         tester.widget<ButtonStyleButton>(find.byKey(const Key('book_next_btn')));
     expect(nextBtn.onPressed, isNull);
 
-    // 6. Disconnect -> Tạm dừng -> Reconnect -> Sẵn sàng đọc -> Exit cleanly
+    // 6. Disconnect -> Tạm dừng -> Reconnect (fresh nonce re-auth + resync) -> Sẵn sàng đọc -> Đóng
     await tester.tap(find.byKey(const Key('sim_disconnect_btn')));
-    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle(const Duration(milliseconds: 250));
     expect(find.text('Tạm dừng · Mất kết nối'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('sim_disconnect_btn')));
-    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle(const Duration(milliseconds: 500));
     expect(find.text('Sẵn sàng đọc'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('book_exit_btn')));
@@ -187,14 +188,15 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
 
     expect(find.textContaining('Chưa cấp quyền Bluetooth'), findsAtLeastNWidgets(1));
-    await tester.tap(find.text('Quay về an toàn'));
+    await tester.tap(find.text('Về album'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('open_book_together_btn')), findsOneWidget);
     expect(deniedPlatform.stopAllCalls, greaterThanOrEqualTo(1));
   });
 
-  testWidgets('Responsive layout at 360dp width with 1.3x fontScale has zero overflow',
+  testWidgets(
+      'Responsive layout at 360dp width with real in-route 1.3x textScaler has zero overflow',
       (tester) async {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1.0;
@@ -215,18 +217,24 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MediaQuery(
-        data: const MediaQueryData(
-          size: Size(360, 740),
-          textScaler: TextScaler.linear(1.3),
+      AlbumCapDoiApp(
+        nearbyBookPlatform: mockPlatform,
+        appBuilder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.3),
+          ),
+          child: child!,
         ),
-        child: AlbumCapDoiApp(nearbyBookPlatform: mockPlatform),
       ),
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    // Check Kỷ niệm (+ Streak sheet) & Book & Profile (+ Friends sheet) at 360dp x 1.3 fontScale
+    // Prove 1.3x textScaler is genuinely active inside the rendered route!
+    final camCtx = tester.element(find.byKey(const Key('cam_shutter_btn')));
+    expect(MediaQuery.textScalerOf(camCtx).scale(10), closeTo(13.0, 0.01));
+
+    // Check Kỷ niệm (+ Giữ chuỗi sheet) & Cuốn album & Hồ sơ (+ Bạn bè sheet) at 360dp x 1.3x
     await tester.tap(find.byKey(const Key('nav_memories_tab')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

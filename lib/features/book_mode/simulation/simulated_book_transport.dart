@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:nearby_book/nearby_book.dart';
 
 import '../data/book_transport.dart';
+import '../domain/entities/book_state.dart';
 import '../protocol/book_consent_validator.dart';
 import '../protocol/book_protocol_messages.dart';
 import '../protocol/book_sync_protocol.dart';
 
 /// Single-device simulation transport for UI & state-machine testing ONLY.
-/// Explicitly separated from physical BLE; runs a genuine virtual peer protocol
-/// instance so PREPARE -> READY_ACK -> COMMIT and disconnect/reconnect are real
-/// state transitions without falsely claiming a physical BLE connection.
+/// Runs a genuine virtual peer protocol instance (including fresh-nonce
+/// re-authentication on reconnect, manifest hash agreement, and opposite page side).
 class SimulatedBookTransport implements BookTransport {
   SimulatedBookTransport({
     required this.sessionId,
@@ -18,6 +18,9 @@ class SimulatedBookTransport implements BookTransport {
     required this.albumId,
     required this.albumVersion,
     required this.membershipVersion,
+    required this.manifestHash,
+    required this.photoCount,
+    required this.localSide,
     required this.pairCode,
     required this.totalSpreads,
     this.virtualPeerUserId = 'user_b_sim',
@@ -30,6 +33,9 @@ class SimulatedBookTransport implements BookTransport {
   final String albumId;
   final int albumVersion;
   final int membershipVersion;
+  final String manifestHash;
+  final int photoCount;
+  final BookPageSide localSide;
   final String pairCode;
   final int totalSpreads;
   final String virtualPeerUserId;
@@ -40,7 +46,6 @@ class SimulatedBookTransport implements BookTransport {
       StreamController<BookTransportEvent>.broadcast();
 
   BookSyncProtocol? _peerProtocol;
-  String? _peerNonce;
   bool _connected = false;
   bool _disposed = false;
   final List<Timer> _timers = <Timer>[];
@@ -51,7 +56,6 @@ class SimulatedBookTransport implements BookTransport {
   @override
   Future<bool> start({required NearbyBookRole role}) async {
     if (_disposed) return false;
-    _peerNonce = BookConsentValidator.generateNonce();
     _peerProtocol = BookSyncProtocol(
       sessionId: sessionId,
       albumVersion: albumVersion,
@@ -85,7 +89,7 @@ class SimulatedBookTransport implements BookTransport {
     return true;
   }
 
-  /// Simulates a BLE link drop to test PAUSED -> freeze last spread -> reconnect.
+  /// Simulates a link drop to test PAUSED -> freeze last spread -> reconnect.
   void simulateDisconnect() {
     if (_disposed || !_connected) return;
     _connected = false;
@@ -98,38 +102,38 @@ class SimulatedBookTransport implements BookTransport {
     );
   }
 
-  /// Simulates BLE link recovery and triggers protocol resync.
+  /// Simulates link recovery; controller will re-authenticate with a fresh nonce
+  /// before exchanging RESYNC_REQ/RESYNC_ACK.
   void simulateReconnect() {
     if (_disposed || _connected) return;
     _connected = true;
-    final resyncReq = _peerProtocol?.onReconnected();
+    _peerProtocol?.onReconnected();
     _controller.add(
       const TransportConnectionEvent(
         connected: true,
         reason: 'simulated_reconnect',
       ),
     );
-    if (resyncReq != null) {
-      _schedule(() {
-        if (!_disposed && _connected) {
-          _controller.add(TransportPacketEvent(resyncReq));
-        }
-      });
-    }
   }
 
   void _handleAsVirtualPeer(BookProtocolPacket packet) {
     switch (packet.type) {
       case BookPacketType.hello:
         final localChallengeNonce = packet.body['nonce']?.toString() ?? '';
-        final peerNonce = _peerNonce ?? BookConsentValidator.generateNonce();
+        final incomingSide = packet.body['side']?.toString();
+        final virtualSide = incomingSide == BookPageSide.right.name
+            ? BookPageSide.left.name
+            : BookPageSide.right.name;
+        // Always mint a brand-new peer nonce on every handshake (including reconnect).
+        final peerNonce = BookConsentValidator.generateNonce();
         final proof = BookConsentValidator.computeChallengeProof(
           pairCode: pairCode,
-          sessionId: sessionId,
+          sessionId: packet.sessionId,
           coupleId: coupleId,
           albumId: albumId,
           albumVersion: albumVersion,
           membershipVersion: membershipVersion,
+          manifestHash: manifestHash,
           challengeNonce: localChallengeNonce,
           responderUserId: virtualPeerUserId,
           responderDeviceId: virtualPeerDeviceId,
@@ -142,12 +146,15 @@ class SimulatedBookTransport implements BookTransport {
           TransportPacketEvent(
             BookProtocolPacket(
               type: BookPacketType.challengeResponse,
-              sessionId: sessionId,
+              sessionId: packet.sessionId,
               body: <String, Object?>{
                 'coupleId': coupleId,
                 'albumId': albumId,
                 'av': albumVersion,
                 'mv': membershipVersion,
+                'mh': manifestHash,
+                'cnt': photoCount,
+                'side': virtualSide,
                 'uid': virtualPeerUserId,
                 'did': virtualPeerDeviceId,
                 'nonce': peerNonce,

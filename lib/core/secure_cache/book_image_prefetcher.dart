@@ -2,9 +2,9 @@ import 'package:flutter/widgets.dart';
 
 import '../config/app_config.dart';
 
-/// Manages bounded image decoding & cache eviction for Book Mode (PDF p.12).
-/// Guarantees we only prefetch current spread + small neighbor window and evict
-/// distant pages so 30 full-resolution bitmaps are never held in RAM at once.
+/// Manages bounded image decoding & cache eviction for Book Mode.
+/// Uses a generation token so async `syncWindow` calls never re-insert
+/// textures after `clearAll()` or a newer page turn supersedes them.
 class BookImagePrefetcher {
   BookImagePrefetcher({
     this.backwardPhotos = AppConfig.prefetchBackwardPhotos,
@@ -15,8 +15,10 @@ class BookImagePrefetcher {
   final int forwardPhotos;
 
   final Set<String> _cachedAssetPaths = <String>{};
+  int _generation = 0;
 
   Set<String> get activeAssetPaths => Set<String>.unmodifiable(_cachedAssetPaths);
+  int get currentGeneration => _generation;
 
   /// Computes exact photo indices that should stay decoded for [currentSpreadIndex].
   Set<int> computeWindowIndices({
@@ -38,12 +40,14 @@ class BookImagePrefetcher {
   }
 
   /// Prefetches neighbors around [currentSpreadIndex] and evicts out-of-window textures.
+  /// Any overlapping older invocation exits cleanly without re-adding stale paths.
   Future<void> syncWindow({
     required BuildContext context,
     required List<String> assetPaths,
     required int currentSpreadIndex,
     int? decodeTargetWidth,
   }) async {
+    final gen = ++_generation;
     final keepIndices = computeWindowIndices(
       currentSpreadIndex: currentSpreadIndex,
       totalPhotos: assetPaths.length,
@@ -61,11 +65,15 @@ class BookImagePrefetcher {
 
     // Prefetch missing entries inside the small active window.
     for (final path in keepPaths) {
+      if (gen != _generation || !context.mounted) return;
       if (_cachedAssetPaths.contains(path)) continue;
-      if (!context.mounted) return;
       final provider = _buildProvider(path, decodeTargetWidth);
       try {
         await precacheImage(provider, context);
+        if (gen != _generation || !context.mounted) {
+          provider.evict();
+          return;
+        }
         _cachedAssetPaths.add(path);
       } catch (_) {
         // Individual page load failure is handled gracefully by page widget.
@@ -78,6 +86,7 @@ class BookImagePrefetcher {
     required List<String> assetPaths,
     required int currentSpreadIndex,
   }) {
+    _generation++;
     final keepIndices = computeWindowIndices(
       currentSpreadIndex: currentSpreadIndex,
       totalPhotos: assetPaths.length,
@@ -91,8 +100,9 @@ class BookImagePrefetcher {
     return activeAssetPaths;
   }
 
-  /// Releases all prefetched textures on Book Mode exit without touching originals.
+  /// Releases all prefetched textures on Book Mode exit and cancels in-flight syncs.
   void clearAll({int? decodeTargetWidth}) {
+    _generation++;
     for (final path in _cachedAssetPaths) {
       _evictProvider(path, decodeTargetWidth);
     }

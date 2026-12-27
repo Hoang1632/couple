@@ -18,10 +18,10 @@ class HistorySheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final photos = state.activeMedia;
     final scopeLabel = !state.isOfficiallyPaired
-        ? 'Lịch sử album cá nhân (${photos.length} ảnh)'
+        ? 'Ảnh riêng của bạn (${photos.length})'
         : state.isSharedAlbumDeleted
-            ? 'Album chung đã bị khóa & xóa'
-            : 'Lịch sử album chung (${photos.length} ảnh)';
+            ? 'Cuốn album đã khép lại'
+            : 'Ảnh trong album chung (${photos.length})';
 
     return DraggableScrollableSheet(
       expand: false,
@@ -59,8 +59,8 @@ class HistorySheet extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           state.isOfficiallyPaired
-                              ? 'Chỉ hai thành viên cặp đôi mới thấy ảnh trong phạm vi này.'
-                              : 'Đang ở chế độ cá nhân — không hiển thị ảnh chung.',
+                              ? 'Chỉ hai bạn mới xem được những ảnh này.'
+                              : 'Chỉ bạn có thể xem ở chế độ riêng tư (dữ liệu mẫu).',
                           style: const TextStyle(
                             fontSize: 12,
                             color: AlbumTheme.textSecondary,
@@ -96,8 +96,8 @@ class HistorySheet extends StatelessWidget {
                             const SizedBox(height: 12),
                             Text(
                               state.isSharedAlbumDeleted
-                                  ? 'Album chung đã được khép lại sau khi cả hai xác nhận.'
-                                  : 'Chưa có ảnh nào trong lịch sử.',
+                                  ? 'Cuốn album đã khép lại.'
+                                  : 'Chưa có ảnh nào.',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 14,

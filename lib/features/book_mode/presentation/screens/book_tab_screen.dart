@@ -44,7 +44,7 @@ class BookTabScreen extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Chưa có ảnh trong phiên Book (0 ảnh). Hãy đăng ảnh hoặc chỉnh số ảnh QA.',
+            'Album chưa có ảnh. Hãy thêm một khoảnh khắc trước nhé.',
           ),
         ),
       );
@@ -69,7 +69,7 @@ class BookTabScreen extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Người kia chưa bấm "Mở album cùng nhau". Chỉ một bên bấm sẽ không thể vào Book Mode.',
+            'Người ấy chưa bấm "Mở album cùng nhau". Hai bạn cùng bấm để bắt đầu nhé.',
           ),
         ),
       );
@@ -119,10 +119,7 @@ class BookTabScreen extends StatelessWidget {
     final stage = state.relationshipStage;
     final paired = state.isOfficiallyPaired;
     final deleted = state.isSharedAlbumDeleted;
-    final pool = state.cameraSamplePool;
-    final avatarAsset = pool.length >= 2
-        ? pool[state.qaRole == QaDeviceRole.personA ? 0 : 1].assetPath
-        : null;
+    final avatarAsset = state.currentUserAvatarAsset;
     final recentMoments = state.activeMedia.take(8).toList(growable: false);
 
     return Stack(
@@ -138,7 +135,7 @@ class BookTabScreen extends StatelessWidget {
                   const SizedBox(width: 40),
                   Expanded(
                     child: Text(
-                      paired ? 'Book Mode' : 'Ghép đôi',
+                      paired ? ViStrings.tabBook : 'Kết nối với người ấy',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 20,
@@ -208,7 +205,7 @@ class BookTabScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 14),
                       const Text(
-                        'Kết nối hai tài khoản',
+                        'Kết nối với người ấy',
                         style: TextStyle(
                           fontSize: 16.5,
                           fontWeight: FontWeight.w700,
@@ -217,10 +214,10 @@ class BookTabScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       if (stage == RelationshipStage.single) ...[
-                        const Text(
-                          'Gửi lời mời ghép đôi. Chỉ khi người kia chấp nhận, hai bạn mới mở album kết hợp và Book Mode.',
+                        Text(
+                          'Gửi lời mời kết nối tới ${state.partnerUserName}. Khi cả hai cùng đồng ý, hai bạn sẽ mở album chung và cuốn album hai màn hình.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 12.5,
                             color: AlbumTheme.textSecondary,
                             height: 1.5,
@@ -231,12 +228,12 @@ class BookTabScreen extends StatelessWidget {
                           width: double.infinity,
                           child: FilledButton(
                             onPressed: state.sendPairInvite,
-                            child: const Text('Gửi lời mời ghép đôi'),
+                            child: const Text('Gửi lời mời kết nối'),
                           ),
                         ),
                       ] else if (state.canCurrentRoleRespondToInvite) ...[
                         Text(
-                          '${state.partnerUserDisplay} muốn ghép đôi cùng bạn',
+                          '${state.partnerUserName} muốn kết nối album chung cùng bạn',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 13.5,
@@ -257,14 +254,14 @@ class BookTabScreen extends StatelessWidget {
                             Expanded(
                               child: FilledButton(
                                 onPressed: state.acceptPairInvite,
-                                child: const Text('Đồng ý ghép đôi'),
+                                child: const Text('Đồng ý'),
                               ),
                             ),
                           ],
                         ),
                       ] else ...[
                         Text(
-                          'Đã gửi lời mời — Đang chờ ${state.partnerUserDisplay} xác nhận',
+                          'Đã gửi lời mời — Đang chờ ${state.partnerUserName} đồng ý',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 13,
@@ -354,7 +351,7 @@ class BookTabScreen extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Cuốn sách hai màn hình',
+                                  'Cuốn album hai màn hình',
                                   style: TextStyle(
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w700,
@@ -365,7 +362,7 @@ class BookTabScreen extends StatelessWidget {
                                 Text(
                                   state.qaPeerBookConsent
                                       ? 'Người ấy đã sẵn sàng · tối đa ${AppConfig.maxBookSessionPhotos} ảnh'
-                                      : 'Cần cả hai bấm mở · BLE hoặc Mô phỏng',
+                                      : 'Hai bạn cùng bấm mở album trên điện thoại của mình.',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: AlbumTheme.textSecondary,
@@ -434,7 +431,12 @@ class BookTabScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
-                                      '${photo.capturedAtUtc.day} thg ${photo.capturedAtUtc.month}',
+                                      () {
+                                        final d = AlbumAppState.toCoupleDateOnly(
+                                          photo.capturedAtUtc,
+                                        );
+                                        return '${d.day} thg ${d.month}';
+                                      }(),
                                       style: const TextStyle(
                                         fontSize: 12.5,
                                         color: AlbumTheme.textMuted,
@@ -481,7 +483,7 @@ class BookTabScreen extends StatelessWidget {
               customBorder: const CircleBorder(),
               child: Semantics(
                 button: true,
-                label: 'Mở nhanh Book Mode',
+                label: 'Mở cuốn album',
                 child: Container(
                   width: 56,
                   height: 56,

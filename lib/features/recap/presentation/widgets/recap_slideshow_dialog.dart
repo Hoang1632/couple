@@ -71,7 +71,7 @@ class _RecapSlideshowDialogState extends State<RecapSlideshowDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Xem lại · ${widget.recap.milestoneLabel}',
+                          'Xem lại kỷ niệm · ${widget.recap.milestoneLabel}',
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -108,8 +108,7 @@ class _RecapSlideshowDialogState extends State<RecapSlideshowDialog> {
                             border: Border.all(color: AlbumTheme.hairline),
                           ),
                           child: const Text(
-                            'Kỳ kỷ niệm này chưa có ảnh nào được đăng. '
-                            'Recap không ép đăng ảnh và không lặp lại ảnh của kỳ khác.',
+                            'Chưa có ảnh nào trong khoảng thời gian này.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 14,

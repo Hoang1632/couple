@@ -17,14 +17,17 @@ import '../../protocol/book_protocol_messages.dart';
 import '../../protocol/book_sync_protocol.dart';
 import '../../simulation/simulated_book_transport.dart';
 
-/// Orchestrates Book Mode lifecycle:
-/// 1. Explicit dual consent & permission check (never starts before button tap).
-/// 2. Foreground BLE discovery or explicit Single-Device Simulation.
-/// 3. Mutual challenge-response handshake (rejects same user, wrong pair, replay, expiry).
-/// 4. Per-device relative orientation calibration.
-/// 5. Gesture (READY -> CLOSED -> OPEN/FLIPPING -> READY) + Manual arrows.
-/// 6. Single-leader PREPARE -> READY_ACK -> COMMIT(startAt) sync + PAUSED/RECONNECT.
-/// 7. Immediate teardown on cancel/exit/background with zero auto-restart.
+/// Orchestrates Book Mode lifecycle with all P0 & P1 hardening:
+/// - P0-02: Random opaque `sessionId` independent of `pairCode`; `pairCode` never sent on wire.
+/// - P0-03: Reconnect resets auth, mints fresh nonce, enforces same peer identity, and
+///   rejects mismatched/unauthenticated RESYNC cleanly without falsely entering READY.
+/// - P0-04: Mutual `manifestHash` + opposite `pageSide` verification during handshake.
+/// - P0-05: `_sessionGeneration` + `_exited` guards after every `await`, distinguishing
+///   transient OS permission dialogs from true background/exit.
+/// - P1-06: Scheduled visual commit using `commitStartAtMs`, checked `sendPacket` result,
+///   and active ACK timeout timer.
+/// - P1-07: Real BLE never fabricates synthetic sensor samples; falls back honestly to
+///   manual arrows when sensor is absent, and coalesces simultaneous dual-phone gesture intents.
 class BookModeController extends ChangeNotifier {
   BookModeController({
     required this.platform,
@@ -40,10 +43,12 @@ class BookModeController extends ChangeNotifier {
     BookConsentValidator? consentValidator,
     BookGestureDetector? gestureDetector,
     this.customTransport,
+    this.prepareAckTimeout = const Duration(milliseconds: 2500),
+    this.gestureCoalesceWindowMs = 600,
   })  : _consentValidator = consentValidator ?? BookConsentValidator(),
         _gestureDetector = gestureDetector ?? BookGestureDetector(),
         _side = initialSide,
-        _sessionId = _deriveSessionId(manifest.albumId, pairCode) {
+        _sessionId = BookConsentValidator.generateRandomSessionId() {
     _snapshot = BookSessionSnapshot(
       mode: mode,
       stage: BookModeStage.idle,
@@ -58,7 +63,7 @@ class BookModeController extends ChangeNotifier {
       peerConnected: false,
       lastRssiDbm: null,
       clockOffsetMs: 0,
-      statusMessage: 'Sẵn sàng khởi tạo phiên Book mode.',
+      statusMessage: 'Sẵn sàng mở album.',
     );
   }
 
@@ -76,8 +81,10 @@ class BookModeController extends ChangeNotifier {
   final BookConsentValidator _consentValidator;
   final BookGestureDetector _gestureDetector;
   final BookTransport? customTransport;
+  final Duration prepareAckTimeout;
+  final int gestureCoalesceWindowMs;
 
-  final String _sessionId;
+  String _sessionId;
   BookPageSide _side;
   late BookSessionSnapshot _snapshot;
 
@@ -88,26 +95,35 @@ class BookModeController extends ChangeNotifier {
   StreamSubscription<MotionSampleEvent>? _motionSub;
   Timer? _rssiTimer;
   Timer? _commitVisualTimer;
+  Timer? _commitScheduleTimer;
+  Timer? _prepareAckTimer;
 
   MotionSampleEvent? _latestMotionSample;
-  String? _peerDeviceId;
+  String? _boundPeerUserId;
+  String? _boundPeerDeviceId;
+  bool _hasCompletedInitialAuth = false;
+  bool _sessionIdAgreed = false;
   bool _helloSent = false;
   bool _peerAuthenticated = false;
+  bool _awaitingResyncAfterReconnect = false;
   bool _connectingPeer = false;
+  bool _sensorAvailable = true;
+  bool _awaitingPermissionDialog = false;
+  bool _exited = false;
   bool _disposed = false;
+  int _sessionGeneration = 0;
+  int _lastGestureFlipAtMs = 0;
 
   BookSessionSnapshot get snapshot => _snapshot;
   double get currentFoldAngleDeg => _gestureDetector.filteredFoldAngleDeg;
   bool get isSimulated => mode == BookSessionMode.singleDeviceSimulation;
-
-  static String _deriveSessionId(String albumId, String pairCode) {
-    final normalized = pairCode.trim().toUpperCase();
-    return 'bk_${albumId}_$normalized';
-  }
+  bool get isAwaitingPermissionDialog => _awaitingPermissionDialog;
 
   /// Starts the session ONLY after the user actively pressed "Mở album cùng nhau".
   Future<void> startWithExplicitConsent() async {
-    if (_disposed) return;
+    if (_disposed || _exited) return;
+    final gen = ++_sessionGeneration;
+
     _localConsent = await sessionRepository.createLocalConsent(
       sessionId: _sessionId,
       coupleId: identity.coupleId,
@@ -118,32 +134,45 @@ class BookModeController extends ChangeNotifier {
       deviceId: identity.deviceId,
       pairCode: pairCode,
     );
+    if (_isStale(gen)) return;
 
     _updateSnapshot(
       stage: BookModeStage.bothConsent,
-      statusMessage: 'Đã ghi nhận đồng ý trên máy này. Đang kiểm tra kết nối...',
+      statusMessage: 'Đang chuẩn bị mở cuốn album…',
       errorMessage: null,
     );
 
     if (mode == BookSessionMode.realBle) {
-      final perm = await permissionService.requestForBookMode();
+      _awaitingPermissionDialog = true;
+      late final BlePermissionCheckResult perm;
+      try {
+        perm = await permissionService.requestForBookMode();
+      } finally {
+        _awaitingPermissionDialog = false;
+      }
+      if (_isStale(gen)) {
+        await _teardownHardware();
+        return;
+      }
       if (!perm.canProceed) {
         logger.info('book', 'BLE permission or hardware blocked');
+        _exited = true;
         _updateSnapshot(
           stage: BookModeStage.exited,
           peerConnected: false,
-          statusMessage: 'Không thể bắt đầu BLE thật.',
+          statusMessage: 'Chưa thể mở kết nối giữa hai máy.',
           errorMessage: perm.guidanceMessage,
         );
         return;
       }
       if (bleRole == NearbyBookRole.peripheral && !perm.status.canAdvertise) {
+        _exited = true;
         _updateSnapshot(
           stage: BookModeStage.exited,
           peerConnected: false,
-          statusMessage: 'Máy này không hỗ trợ phát BLE (Peripheral).',
+          statusMessage: 'Máy này chưa hỗ trợ tạo kết nối.',
           errorMessage:
-              'Thiết bị không hỗ trợ BLE Advertising. Hãy đổi sang vai trò Quét (Central) trên máy này và Phát (Peripheral) trên máy còn lại.',
+              'Hãy chọn “Tham gia” trên máy này và “Tạo kết nối” trên máy còn lại.',
         );
         return;
       }
@@ -157,6 +186,9 @@ class BookModeController extends ChangeNotifier {
                 albumId: manifest.albumId,
                 albumVersion: manifest.albumVersion,
                 membershipVersion: identity.membershipVersion,
+                manifestHash: manifest.manifestHash,
+                photoCount: manifest.totalPhotos,
+                localSide: _side,
                 pairCode: pairCode,
                 totalSpreads: manifest.totalSpreads,
               )
@@ -167,31 +199,40 @@ class BookModeController extends ChangeNotifier {
     _updateSnapshot(
       stage: BookModeStage.discovering,
       statusMessage: mode == BookSessionMode.singleDeviceSimulation
-          ? 'Đang khởi tạo máy ảo mô phỏng (không dùng BLE thật)...'
+          ? 'Đang mở chế độ thử trên một máy…'
           : bleRole == NearbyBookRole.peripheral
-              ? 'Đang phát Service UUID (không kèm ID/bí mật). Chờ người kia bấm mở...'
-              : 'Đang quét máy còn lại trong tầm gần. Cả hai cần cùng bấm mở...',
+              ? 'Đang chờ người ấy kết nối…'
+              : 'Đang tìm điện thoại ở gần… Hai bạn cùng bấm mở nhé.',
     );
 
     final started = await _transport!.start(role: bleRole);
-    if (!started && !_disposed) {
+    if (_isStale(gen)) {
+      await _teardownHardware();
+      return;
+    }
+    if (!started) {
+      _exited = true;
+      await _teardownHardware();
       _updateSnapshot(
         stage: BookModeStage.exited,
-        statusMessage: 'Khởi tạo kết nối thất bại.',
-        errorMessage: 'Không thể bật kênh BLE foreground. Vui lòng thử lại hoặc dùng Mô phỏng.',
+        statusMessage: 'Chưa kết nối được.',
+        errorMessage:
+            'Chưa kết nối được. Hãy kiểm tra Bluetooth và thử lại, hoặc chọn thử trên một máy.',
       );
     }
   }
 
   void selectSide(BookPageSide newSide) {
-    if (_disposed) return;
+    if (_disposed || _exited) return;
     _side = newSide;
     _updateSnapshot(side: newSide);
   }
 
   /// Calibrates the device's neutral flat orientation for relative fold detection.
+  /// In real BLE mode, never fabricates a synthetic sensor sample if hardware sensors
+  /// are absent or have not emitted a real reading yet (P1-07).
   Future<void> calibrateNow() async {
-    if (_disposed) return;
+    if (_disposed || _exited) return;
     if (_snapshot.stage != BookModeStage.calibrating &&
         _snapshot.stage != BookModeStage.ready) {
       return;
@@ -199,35 +240,59 @@ class BookModeController extends ChangeNotifier {
 
     if (mode == BookSessionMode.realBle) {
       await _startMotionListenerIfNeeded();
+      if (_disposed || _exited) return;
+
+      final realSample = _latestMotionSample;
+      if (!_sensorAvailable || realSample == null) {
+        _gestureDetector.reset();
+        _updateSnapshot(
+          stage: BookModeStage.ready,
+          isCalibrated: false,
+          sensorAvailable: false,
+          statusMessage:
+              'Máy chưa có cảm biến góc nghiêng phù hợp. Bạn có thể dùng nút Trang trước / Trang sau để lật cùng nhau.',
+        );
+        return;
+      }
+      _gestureDetector.calibrate(realSample);
+      _updateSnapshot(
+        stage: BookModeStage.ready,
+        isCalibrated: true,
+        sensorAvailable: true,
+        statusMessage:
+            'Hai máy đã sẵn sàng. Gập hai màn hình vào nhau rồi mở ra để lật trang, hoặc dùng mũi tên.',
+      );
+      return;
     }
 
-    final sample = _latestMotionSample ??
+    // Simulation mode explicitly uses a simulated neutral baseline.
+    final simSample = _latestMotionSample ??
         BookGestureDetector.sampleAtFoldAngle(
           timestampMs: DateTime.now().millisecondsSinceEpoch,
           angleDeg: 0.0,
           gyroYRadPerSec: 0.0,
         );
-    _gestureDetector.calibrate(sample);
-
+    _gestureDetector.calibrate(simSample);
     _updateSnapshot(
       stage: BookModeStage.ready,
       isCalibrated: true,
-      statusMessage: mode == BookSessionMode.singleDeviceSimulation
-          ? 'Đã hiệu chỉnh (Mô phỏng). Có thể thử nút Úp–Mở mô phỏng hoặc mũi tên.'
-          : 'Đã hiệu chỉnh góc nghỉ. Úp hai màn hình vào nhau rồi mở ra để lật trang, hoặc dùng mũi tên.',
+      sensorAvailable: true,
+      statusMessage: 'Sẵn sàng xem. Bạn có thể thử nút úp–mở hoặc mũi tên.',
     );
   }
 
   /// Manual fallback page turn (always available while connected in Book Mode).
   Future<void> triggerManualFlip(PageTurnDirection direction) async {
-    if (_disposed || !_snapshot.canFlipManually) return;
+    if (_disposed || _exited || !_snapshot.canFlipManually) return;
     await _initiateFlip(direction, source: 'manual');
   }
 
   /// Simulates a full relative fold-close -> hold -> open gesture through the real
   /// [BookGestureDetector] state machine (Simulation mode only).
   Future<void> simulateFoldAndOpenGesture(PageTurnDirection direction) async {
-    if (_disposed || !isSimulated || !_snapshot.canFlipByGesture) return;
+    if (_disposed || _exited || !isSimulated || !_snapshot.canFlipByGesture) {
+      return;
+    }
     final t0 = DateTime.now().millisecondsSinceEpoch;
     final steps = <MotionSampleEvent>[
       BookGestureDetector.sampleAtFoldAngle(timestampMs: t0, angleDeg: 10),
@@ -251,7 +316,7 @@ class BookModeController extends ChangeNotifier {
           _snapshot.stage != BookModeStage.closed) {
         _updateSnapshot(
           stage: BookModeStage.closed,
-          statusMessage: 'Phát hiện trạng thái ÚP (CLOSED)... đang chờ mở ra.',
+          statusMessage: 'Mở hai máy ra để lật trang…',
         );
       }
       if (eval.didTriggerFlip) {
@@ -261,7 +326,7 @@ class BookModeController extends ChangeNotifier {
     }
   }
 
-  /// Simulation controls to verify disconnect -> PAUSED -> reconnect resync in UI.
+  /// Simulation controls to verify disconnect -> PAUSED -> reconnect re-auth + resync.
   void simulateConnectionDrop() {
     final t = _transport;
     if (t is SimulatedBookTransport) {
@@ -276,36 +341,43 @@ class BookModeController extends ChangeNotifier {
     }
   }
 
-  /// Explicit user-triggered BLE reconnect attempt from PAUSED state.
-  /// Never invoked automatically without user intent.
+  /// Explicit user-triggered reconnect attempt from PAUSED state (requires fresh auth).
   Future<void> retryBleReconnect() async {
-    if (_disposed || mode != BookSessionMode.realBle) return;
+    if (_disposed || _exited || mode != BookSessionMode.realBle) return;
     if (_snapshot.stage != BookModeStage.paused) return;
     final transport = _transport;
     if (transport == null) return;
     _connectingPeer = false;
+    _peerAuthenticated = false;
+    _helloSent = false;
+    _awaitingResyncAfterReconnect = true;
     _updateSnapshot(
       stage: BookModeStage.reconnecting,
-      statusMessage: 'Đang tìm lại máy đối phương để đồng bộ trang đã chốt...',
+      statusMessage: 'Đang kết nối lại với máy của người ấy…',
       errorMessage: null,
     );
     await transport.start(role: bleRole);
   }
 
-  /// Called when app goes to background or screen locks: stops BLE/sensors immediately
-  /// and NEVER auto-restarts without fresh user consent.
-  Future<void> handleAppPausedOrLocked() async {
-    if (_disposed || _snapshot.stage == BookModeStage.exited) return;
+  /// Handles Android lifecycle transitions while distinguishing OS permission prompts
+  /// from genuine background/lock events (P0-05).
+  Future<void> handleAppPausedOrLocked({bool isTransientInactive = false}) async {
+    if (_disposed || _exited || _snapshot.stage == BookModeStage.exited) return;
+    if (isTransientInactive && _awaitingPermissionDialog) {
+      logger.info('book', 'Ignoring transient inactive state during OS permission prompt');
+      return;
+    }
     logger.info('book', 'App paused/locked -> stopping Book session safely');
     await exitSession(
-      reasonMessage:
-          'Ứng dụng vừa chuyển nền hoặc khóa màn hình. Phiên Book đã dừng an toàn để bảo vệ quyền riêng tư.',
+      reasonMessage: 'Cuốn album đã tạm đóng khi bạn rời màn hình.',
     );
   }
 
-  /// Cancels or exits Book Mode cleanly, stopping discovery, GATT, timers, and sensors.
+  /// Cancels or exits Book Mode cleanly, invalidating any in-flight async calls.
   Future<void> exitSession({String? reasonMessage}) async {
     if (_disposed) return;
+    _exited = true;
+    _sessionGeneration++;
     final transport = _transport;
     if (transport != null && _snapshot.peerConnected) {
       try {
@@ -323,6 +395,7 @@ class BookModeController extends ChangeNotifier {
     await _teardownHardware();
     _helloSent = false;
     _peerAuthenticated = false;
+    _awaitingResyncAfterReconnect = false;
     _gestureDetector.reset();
     _protocol?.onDisconnected();
 
@@ -332,7 +405,7 @@ class BookModeController extends ChangeNotifier {
       isCalibrated: false,
       pendingSeq: null,
       pendingSpreadIndex: null,
-      statusMessage: reasonMessage ?? 'Đã thoát Book mode. Ảnh gốc trong album không thay đổi.',
+      statusMessage: reasonMessage ?? 'Đã đóng cuốn album.',
     );
   }
 
@@ -342,7 +415,24 @@ class BookModeController extends ChangeNotifier {
   }) async {
     final protocol = _protocol;
     final transport = _transport;
-    if (protocol == null || transport == null || !_snapshot.peerConnected) return;
+    if (protocol == null ||
+        transport == null ||
+        !_snapshot.peerConnected ||
+        !_peerAuthenticated) {
+      return;
+    }
+
+    // Coalesce simultaneous dual-phone gesture intents within a short window (P1-07).
+    final isGestureSource = source == 'motion_gesture' ||
+        source == 'peer_intent_gesture';
+    if (isGestureSource) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (nowMs - _lastGestureFlipAtMs < gestureCoalesceWindowMs) {
+        logger.info('sync', 'Coalesced duplicate dual-phone gesture intent');
+        return;
+      }
+      _lastGestureFlipAtMs = nowMs;
+    }
 
     if (protocol.isLeader) {
       final step = protocol.proposeFlip(direction);
@@ -351,37 +441,81 @@ class BookModeController extends ChangeNotifier {
           stage: _snapshot.stage == BookModeStage.closed
               ? BookModeStage.ready
               : _snapshot.stage,
-          statusMessage: step.rejectedReason!,
+          statusMessage: 'Đã đến đầu hoặc cuối cuốn album.',
         );
         return;
       }
+      final pendingSeq = protocol.pending?.seq;
       _updateSnapshot(
         stage: BookModeStage.openFlipping,
-        pendingSeq: protocol.pending?.seq,
+        pendingSeq: pendingSeq,
         pendingSpreadIndex: protocol.pending?.spreadIndex,
-        statusMessage: 'Đang đồng bộ PREPARE (seq ${protocol.pending?.seq})...',
+        statusMessage: 'Đang lật trang cùng nhau…',
       );
       for (final pkt in step.outboundPackets) {
-        await transport.sendPacket(pkt);
+        final ok = await transport.sendPacket(pkt);
+        if (!ok) {
+          _handleFlipDeliveryFailure();
+          return;
+        }
       }
+      _startPrepareAckTimeout(pendingSeq);
       logger.info('sync', 'Leader sent PREPARE ($source)');
     } else {
-      // Follower forwards flip intent to leader; only leader increments seq.
-      await transport.sendPacket(
+      final sent = await transport.sendPacket(
         BookProtocolPacket(
           type: BookPacketType.flipIntent,
           sessionId: _sessionId,
-          body: <String, Object?>{'dir': direction.name},
+          body: <String, Object?>{
+            'dir': direction.name,
+            'src': source == 'motion_gesture' ? 'gesture' : 'manual',
+          },
         ),
       );
+      if (!sent) {
+        _handleFlipDeliveryFailure();
+        return;
+      }
       _updateSnapshot(
-        statusMessage: 'Đã gửi yêu cầu lật tới máy Leader, chờ PREPARE/COMMIT...',
+        statusMessage: 'Đang lật trang cùng nhau…',
       );
     }
   }
 
+  void _startPrepareAckTimeout(int? pendingSeq) {
+    _prepareAckTimer?.cancel();
+    if (pendingSeq == null) return;
+    _prepareAckTimer = Timer(prepareAckTimeout, () {
+      if (_disposed || _exited) return;
+      final protocol = _protocol;
+      if (protocol != null && protocol.pending?.seq == pendingSeq) {
+        logger.info('sync', 'PREPARE ACK timed out; returning to safe ready/paused');
+        protocol.onDisconnected();
+        _updateSnapshot(
+          stage: BookModeStage.paused,
+          peerConnected: false,
+          pendingSeq: null,
+          pendingSpreadIndex: null,
+          statusMessage: 'Tạm dừng · Chưa nhận phản hồi từ máy kia. Hãy kết nối lại.',
+        );
+      }
+    });
+  }
+
+  void _handleFlipDeliveryFailure() {
+    _prepareAckTimer?.cancel();
+    _protocol?.onDisconnected();
+    _updateSnapshot(
+      stage: BookModeStage.paused,
+      peerConnected: false,
+      pendingSeq: null,
+      pendingSpreadIndex: null,
+      statusMessage: 'Tạm dừng · Mất kết nối khi lật trang. Trang hiện tại vẫn được giữ nguyên.',
+    );
+  }
+
   Future<void> _handleTransportEvent(BookTransportEvent event) async {
-    if (_disposed) return;
+    if (_disposed || _exited) return;
     switch (event) {
       case TransportStateEvent(:final status, :final message):
         logger.info('ble', 'state=$status');
@@ -391,7 +525,7 @@ class BookModeController extends ChangeNotifier {
           await _sendHelloPacket();
         } else if (message.isNotEmpty &&
             _snapshot.stage == BookModeStage.discovering) {
-          _updateSnapshot(statusMessage: message);
+          _updateSnapshot(statusMessage: 'Đang tìm điện thoại ở gần…');
         }
 
       case TransportPeerFoundEvent(:final peerHandle, :final rssi):
@@ -405,8 +539,7 @@ class BookModeController extends ChangeNotifier {
             stage: _snapshot.stage == BookModeStage.reconnecting
                 ? BookModeStage.reconnecting
                 : BookModeStage.mutualAuth,
-            statusMessage:
-                'Tìm thấy thiết bị có Service UUID khớp (RSSI ~$rssi dBm). Đang kết nối GATT...',
+            statusMessage: 'Đã tìm thấy điện thoại ở gần. Đang kết nối…',
           );
           await _transport?.connectToPeer(peerHandle);
         }
@@ -414,33 +547,36 @@ class BookModeController extends ChangeNotifier {
       case TransportConnectionEvent(:final connected, :final reason):
         _connectingPeer = false;
         if (connected) {
-          if (_snapshot.stage == BookModeStage.paused ||
-              _snapshot.stage == BookModeStage.reconnecting) {
-            final resyncPkt = _protocol?.onReconnected();
-            _updateSnapshot(
-              stage: BookModeStage.reconnecting,
-              peerConnected: true,
-              statusMessage: 'Kết nối lại thành công. Đang đồng bộ lại seq và trang đã chốt...',
-            );
-            if (resyncPkt != null) {
-              await _transport?.sendPacket(resyncPkt);
-            }
-          } else {
-            _updateSnapshot(
-              stage: BookModeStage.mutualAuth,
-              peerConnected: true,
-              statusMessage:
-                  'Đã kết nối GATT. Đang xác thực hai chiều bằng challenge-response...',
-            );
-            await _sendHelloPacket();
-            _startRssiPolling();
-          }
+          // Always require fresh challenge-response authentication on every connection,
+          // including reconnects (P0-03).
+          final isReconnect = _hasCompletedInitialAuth &&
+              (_snapshot.stage == BookModeStage.paused ||
+                  _snapshot.stage == BookModeStage.reconnecting);
+          _peerAuthenticated = false;
+          _helloSent = false;
+          _awaitingResyncAfterReconnect = isReconnect;
+          _rotateLocalChallengeNonce();
+
+          _updateSnapshot(
+            stage: isReconnect
+                ? BookModeStage.reconnecting
+                : BookModeStage.mutualAuth,
+            peerConnected: false,
+            statusMessage: isReconnect
+                ? 'Đang xác nhận lại hai máy trước khi đồng bộ…'
+                : 'Đang kiểm tra mã ghép của hai máy…',
+          );
+          await _sendHelloPacket();
+          _startRssiPolling();
         } else {
           if (reason == 'app_backgrounded' || reason == 'app_stopped') {
             await handleAppPausedOrLocked();
             return;
           }
-          if (_peerAuthenticated && _snapshot.stage != BookModeStage.exited) {
+          _prepareAckTimer?.cancel();
+          _peerAuthenticated = false;
+          _helloSent = false;
+          if (_hasCompletedInitialAuth && _snapshot.stage != BookModeStage.exited) {
             _protocol?.onDisconnected();
             _updateSnapshot(
               stage: BookModeStage.paused,
@@ -448,13 +584,13 @@ class BookModeController extends ChangeNotifier {
               pendingSeq: null,
               pendingSpreadIndex: null,
               statusMessage:
-                  'Mất kết nối BLE ($reason). Giữ nguyên trang đã chốt (${_snapshot.committedSpreadIndex + 1}/${manifest.totalSpreads}) — không cam kết đồng bộ khi đứt kết nối.',
+                  'Giữ nguyên trang hiện tại. Hãy kết nối lại để tiếp tục xem cùng nhau.',
             );
           } else if (_snapshot.stage != BookModeStage.exited) {
             _updateSnapshot(
               stage: BookModeStage.discovering,
               peerConnected: false,
-              statusMessage: 'Kết nối gián đoạn ($reason). Đang chờ máy còn lại...',
+              statusMessage: 'Kết nối bị gián đoạn. Đang chờ máy còn lại…',
             );
           }
         }
@@ -465,13 +601,22 @@ class BookModeController extends ChangeNotifier {
       case TransportRssiEvent(:final rssi):
         _updateSnapshot(lastRssiDbm: rssi);
 
-      case TransportErrorEvent(:final code, :final message):
+      case TransportErrorEvent(:final code):
         logger.info('ble', 'error=$code');
         _updateSnapshot(
-          errorMessage: 'Lỗi BLE ($code): $message',
-          statusMessage: 'Kết nối gặp lỗi. Bạn có thể thoát hoặc dùng chế độ Mô phỏng.',
+          errorMessage: 'Chưa kết nối được. Hãy kiểm tra Bluetooth và thử lại.',
+          statusMessage: 'Chưa kết nối được.',
         );
     }
+  }
+
+  void _rotateLocalChallengeNonce() {
+    final current = _localConsent;
+    if (current == null) return;
+    _localConsent = current.copyWith(
+      sessionId: _sessionId,
+      nonce: BookConsentValidator.generateNonce(),
+    );
   }
 
   Future<void> _sendHelloPacket() async {
@@ -487,6 +632,9 @@ class BookModeController extends ChangeNotifier {
         'albumId': consent.albumId,
         'av': consent.albumVersion,
         'mv': consent.membershipVersion,
+        'mh': manifest.manifestHash,
+        'cnt': manifest.totalPhotos,
+        'side': _side.name,
         'uid': consent.userId,
         'did': consent.deviceId,
         'nonce': consent.nonce,
@@ -498,7 +646,22 @@ class BookModeController extends ChangeNotifier {
   }
 
   Future<void> _handleProtocolPacket(BookProtocolPacket packet) async {
-    if (packet.sessionId != _sessionId) {
+    // During initial unauthenticated HELLO exchange between two physical devices,
+    // Central deterministically adopts Peripheral's random opaque sessionId and
+    // re-sends its HELLO under that agreed sessionId so both sides complete mutual auth.
+    var justAdoptedSessionId = false;
+    if (packet.type == BookPacketType.hello &&
+        !_hasCompletedInitialAuth &&
+        !_sessionIdAgreed &&
+        bleRole == NearbyBookRole.central &&
+        packet.sessionId.startsWith('sess_')) {
+      _sessionId = packet.sessionId;
+      _sessionIdAgreed = true;
+      justAdoptedSessionId = true;
+      _helloSent = false;
+      _localConsent = _localConsent?.copyWith(sessionId: _sessionId);
+      _updateSnapshot(sessionId: _sessionId);
+    } else if (packet.sessionId != _sessionId) {
       logger.info('auth', 'Rejected packet for mismatched session');
       return;
     }
@@ -510,11 +673,12 @@ class BookModeController extends ChangeNotifier {
         final peerChallengeNonce = packet.body['nonce']?.toString() ?? '';
         final proof = BookConsentValidator.computeChallengeProof(
           pairCode: consent.pairCode,
-          sessionId: consent.sessionId,
+          sessionId: _sessionId,
           coupleId: consent.coupleId,
           albumId: consent.albumId,
           albumVersion: consent.albumVersion,
           membershipVersion: consent.membershipVersion,
+          manifestHash: manifest.manifestHash,
           challengeNonce: peerChallengeNonce,
           responderUserId: consent.userId,
           responderDeviceId: consent.deviceId,
@@ -528,6 +692,9 @@ class BookModeController extends ChangeNotifier {
               'albumId': consent.albumId,
               'av': consent.albumVersion,
               'mv': consent.membershipVersion,
+              'mh': manifest.manifestHash,
+              'cnt': manifest.totalPhotos,
+              'side': _side.name,
               'uid': consent.userId,
               'did': consent.deviceId,
               'nonce': consent.nonce,
@@ -537,7 +704,7 @@ class BookModeController extends ChangeNotifier {
             },
           ),
         );
-        if (!_peerAuthenticated && !_helloSent) {
+        if (!_peerAuthenticated && (!_helloSent || justAdoptedSessionId)) {
           await _sendHelloPacket();
         }
 
@@ -551,6 +718,9 @@ class BookModeController extends ChangeNotifier {
           albumId: packet.body['albumId']?.toString() ?? '',
           albumVersion: (packet.body['av'] as num?)?.toInt() ?? -1,
           membershipVersion: (packet.body['mv'] as num?)?.toInt() ?? -1,
+          manifestHash: packet.body['mh']?.toString(),
+          photoCount: (packet.body['cnt'] as num?)?.toInt(),
+          pageSide: packet.body['side']?.toString(),
           userId: packet.body['uid']?.toString() ?? '',
           deviceId: packet.body['did']?.toString() ?? '',
           nonce: packet.body['nonce']?.toString() ?? '',
@@ -564,27 +734,58 @@ class BookModeController extends ChangeNotifier {
           peer: peerAnnouncement,
           expectedChallengeNonce: consent.nonce,
           peerProof: proof,
+          expectedManifestHash: manifest.manifestHash,
+          localPageSide: _side.name,
+          expectedPeerUserId: _boundPeerUserId,
+          expectedPeerDeviceId: _boundPeerDeviceId,
         );
 
         if (!validation.isValid) {
           logger.info('auth', 'Mutual auth rejected: ${validation.rejectionReason}');
+          // Notify peer cleanly so it also exits with the friendly reason instead of hanging.
+          try {
+            await _transport?.sendPacket(
+              BookProtocolPacket(
+                type: BookPacketType.exitSession,
+                sessionId: _sessionId,
+                body: <String, Object?>{'message': validation.message},
+              ),
+            );
+          } catch (_) {}
+          _exited = true;
           await _teardownHardware();
           _updateSnapshot(
             stage: BookModeStage.exited,
             peerConnected: false,
-            statusMessage: 'Từ chối ghép phiên Book mode.',
+            statusMessage: 'Không thể kết nối hai máy.',
             errorMessage: validation.message,
           );
           return;
         }
 
         _peerAuthenticated = true;
-        _peerDeviceId = peerAnnouncement.deviceId;
+        _sessionIdAgreed = true;
+        _boundPeerUserId ??= peerAnnouncement.userId;
+        _boundPeerDeviceId ??= peerAnnouncement.deviceId;
+
+        if (_awaitingResyncAfterReconnect && _protocol != null) {
+          _awaitingResyncAfterReconnect = false;
+          final resyncReq = _protocol!.onReconnected();
+          _updateSnapshot(
+            stage: BookModeStage.reconnecting,
+            peerConnected: true,
+            statusMessage: 'Đang đồng bộ lại trang đang xem…',
+          );
+          await _transport?.sendPacket(resyncReq);
+          return;
+        }
+
+        _hasCompletedInitialAuth = true;
         final leader = mode == BookSessionMode.singleDeviceSimulation
             ? true
             : BookSyncProtocol.electLeader(
                 localDeviceId: identity.deviceId,
-                peerDeviceId: _peerDeviceId!,
+                peerDeviceId: _boundPeerDeviceId!,
               );
         _protocol = BookSyncProtocol(
           sessionId: _sessionId,
@@ -601,24 +802,26 @@ class BookModeController extends ChangeNotifier {
           stage: BookModeStage.calibrating,
           isLeader: leader,
           peerConnected: true,
+          sensorAvailable: _sensorAvailable,
           statusMessage:
-              'Xác thực hai máy thành công (${leader ? "Leader" : "Follower"}). '
-              'Chọn Trang trái/phải và bấm Hiệu chỉnh để bắt đầu đọc.',
+              'Hai máy đã kết nối thử thành công. Đặt hai máy cạnh nhau rồi bấm “Sẵn sàng”.',
         );
 
-        // In simulation mode, auto-calibrate cleanly after entering CALIBRATING
-        // so user can still re-calibrate or start reading smoothly.
         if (mode == BookSessionMode.singleDeviceSimulation) {
           await calibrateNow();
         }
 
       case BookPacketType.flipIntent:
+        if (!_peerAuthenticated) return;
         if (_protocol?.isLeader == true && _snapshot.canFlipManually) {
           final dirName = packet.body['dir']?.toString();
           final dir = dirName == PageTurnDirection.previous.name
               ? PageTurnDirection.previous
               : PageTurnDirection.next;
-          await _initiateFlip(dir, source: 'peer_intent');
+          final src = packet.body['src']?.toString() == 'gesture'
+              ? 'peer_intent_gesture'
+              : 'peer_intent';
+          await _initiateFlip(dir, source: src);
         }
 
       case BookPacketType.prepare:
@@ -626,6 +829,10 @@ class BookModeController extends ChangeNotifier {
       case BookPacketType.commit:
       case BookPacketType.resyncRequest:
       case BookPacketType.resyncAck:
+        if (!_peerAuthenticated) {
+          logger.info('auth', 'Dropped protocol packet before peer re-authentication');
+          return;
+        }
         final protocol = _protocol;
         if (protocol == null) return;
         final step = protocol.handlePacket(packet);
@@ -634,12 +841,27 @@ class BookModeController extends ChangeNotifier {
         }
         if (step.rejectedReason != null) {
           logger.info('sync', 'Rejected packet: ${step.rejectedReason}');
+          final isResyncReject = packet.type == BookPacketType.resyncAck ||
+              packet.type == BookPacketType.resyncRequest;
+          if (isResyncReject) {
+            // Do NOT enter READY on a rejected resync (P0-03).
+            _updateSnapshot(
+              stage: BookModeStage.paused,
+              peerConnected: false,
+              pendingSeq: null,
+              pendingSpreadIndex: null,
+              errorMessage:
+                  'Album trên hai máy không khớp phiên bản. Hãy đóng cuốn album và mở lại.',
+              statusMessage: 'Tạm dừng · Cần mở lại để đồng bộ.',
+            );
+          }
+          return;
         }
         final isResync = packet.type == BookPacketType.resyncAck ||
             packet.type == BookPacketType.resyncRequest;
         if (isResync) {
           _updateSnapshot(
-            stage: _gestureDetector.isCalibrated
+            stage: _gestureDetector.isCalibrated || !_sensorAvailable
                 ? BookModeStage.ready
                 : BookModeStage.calibrating,
             committedSpreadIndex: protocol.committedSpreadIndex,
@@ -647,20 +869,24 @@ class BookModeController extends ChangeNotifier {
             pendingSeq: null,
             pendingSpreadIndex: null,
             peerConnected: true,
-            statusMessage:
-                'Đã đồng bộ lại phiên (seq ${protocol.committedSeq}, spread ${protocol.committedSpreadIndex + 1}).',
+            statusMessage: 'Đã kết nối và đồng bộ lại trang đang xem.',
           );
         } else if (step.didCommit) {
+          _prepareAckTimer?.cancel();
           _applyCommit(
             spreadIndex: step.committedSpreadIndex!,
             seq: step.committedSeq!,
+            commitStartAtMs: step.commitStartAtMs,
             clockOffsetMs: protocol.clockOffsetMs,
           );
         }
 
       case BookPacketType.exitSession:
+        final peerMsg = packet.body['message']?.toString();
         await exitSession(
-          reasonMessage: 'Máy còn lại đã kết thúc phiên Book mode.',
+          reasonMessage: (peerMsg != null && peerMsg.isNotEmpty)
+              ? peerMsg
+              : 'Người ấy đã đóng cuốn album.',
         );
 
       case BookPacketType.readyManifest:
@@ -671,40 +897,70 @@ class BookModeController extends ChangeNotifier {
   void _applyCommit({
     required int spreadIndex,
     required int seq,
+    required int? commitStartAtMs,
     required int clockOffsetMs,
   }) {
+    _commitScheduleTimer?.cancel();
     _commitVisualTimer?.cancel();
-    _updateSnapshot(
-      stage: BookModeStage.openFlipping,
-      committedSpreadIndex: spreadIndex,
-      committedSeq: seq,
-      pendingSeq: null,
-      pendingSpreadIndex: null,
-      clockOffsetMs: clockOffsetMs,
-      statusMessage:
-          'Đã chốt lật trang (seq $seq · Spread ${spreadIndex + 1}/${manifest.totalSpreads}).',
-    );
-    _commitVisualTimer = Timer(const Duration(milliseconds: 280), () {
-      if (_disposed) return;
-      if (_snapshot.stage == BookModeStage.openFlipping) {
-        _updateSnapshot(stage: BookModeStage.ready);
-      }
-    });
+
+    void startVisualTurn() {
+      if (_disposed || _exited) return;
+      _updateSnapshot(
+        stage: BookModeStage.openFlipping,
+        committedSpreadIndex: spreadIndex,
+        committedSeq: seq,
+        pendingSeq: null,
+        pendingSpreadIndex: null,
+        clockOffsetMs: clockOffsetMs,
+        statusMessage: 'Đang xem trang ${spreadIndex + 1} / ${manifest.totalSpreads}',
+      );
+      _commitVisualTimer = Timer(const Duration(milliseconds: 280), () {
+        if (_disposed || _exited) return;
+        if (_snapshot.stage == BookModeStage.openFlipping) {
+          _updateSnapshot(
+            stage: BookModeStage.ready,
+            statusMessage: 'Sẵn sàng đọc',
+          );
+        }
+      });
+    }
+
+    // Schedule visual start using `commitStartAtMs` adjusted for clock offset (P1-06).
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final delayMs = commitStartAtMs == null
+        ? 0
+        : (commitStartAtMs - nowMs).clamp(0, 300);
+
+    if (delayMs > 0) {
+      _commitScheduleTimer = Timer(Duration(milliseconds: delayMs), startVisualTurn);
+    } else {
+      startVisualTurn();
+    }
   }
 
   Future<void> _startMotionListenerIfNeeded() async {
     if (_motionSub != null) return;
+    final gen = _sessionGeneration;
     final ok = await platform.startMotionSensors();
+    if (_isStale(gen)) {
+      try {
+        await platform.stopMotionSensors();
+      } catch (_) {}
+      return;
+    }
     if (!ok) {
+      _sensorAvailable = false;
       logger.info('motion', 'Motion sensors unavailable; manual fallback active');
       return;
     }
+    _sensorAvailable = true;
     _motionSub = platform.motionEvents.listen((sample) {
       _latestMotionSample = sample;
-      if (_disposed || !_gestureDetector.isCalibrated) return;
+      if (_disposed || _exited || !_gestureDetector.isCalibrated) return;
       final sessionReady = (_snapshot.stage == BookModeStage.ready ||
               _snapshot.stage == BookModeStage.closed) &&
-          _snapshot.peerConnected;
+          _snapshot.peerConnected &&
+          _peerAuthenticated;
       final eval = _gestureDetector.processSample(
         sample: sample,
         isSessionReady: sessionReady,
@@ -715,13 +971,13 @@ class BookModeController extends ChangeNotifier {
           _snapshot.stage != BookModeStage.closed) {
         _updateSnapshot(
           stage: BookModeStage.closed,
-          statusMessage: 'Đang úp sách (CLOSED)... mở ra để lật trang tiếp.',
+          statusMessage: 'Mở hai máy ra để lật trang…',
         );
       } else if (eval.phase == GesturePhase.ready &&
           _snapshot.stage == BookModeStage.closed) {
         _updateSnapshot(
           stage: BookModeStage.ready,
-          statusMessage: 'Hủy cử chỉ úp (giữ nguyên trang).',
+          statusMessage: 'Đã giữ nguyên trang hiện tại.',
         );
       }
       if (eval.didTriggerFlip) {
@@ -734,17 +990,23 @@ class BookModeController extends ChangeNotifier {
     _rssiTimer?.cancel();
     if (mode != BookSessionMode.realBle) return;
     _rssiTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (!_disposed && _snapshot.peerConnected) {
+      if (!_disposed && !_exited && _snapshot.peerConnected) {
         _transport?.requestRssi();
       }
     });
   }
 
+  bool _isStale(int gen) => _disposed || _exited || gen != _sessionGeneration;
+
   Future<void> _teardownHardware() async {
     _rssiTimer?.cancel();
     _rssiTimer = null;
+    _commitScheduleTimer?.cancel();
+    _commitScheduleTimer = null;
     _commitVisualTimer?.cancel();
     _commitVisualTimer = null;
+    _prepareAckTimer?.cancel();
+    _prepareAckTimer = null;
 
     final motionSub = _motionSub;
     _motionSub = null;
@@ -774,11 +1036,13 @@ class BookModeController extends ChangeNotifier {
   void _updateSnapshot({
     BookModeStage? stage,
     BookPageSide? side,
+    String? sessionId,
     int? committedSpreadIndex,
     int? committedSeq,
     bool? isLeader,
     bool? isCalibrated,
     bool? peerConnected,
+    bool? sensorAvailable,
     int? lastRssiDbm,
     int? clockOffsetMs,
     String? statusMessage,
@@ -791,7 +1055,7 @@ class BookModeController extends ChangeNotifier {
       mode: _snapshot.mode,
       stage: stage ?? _snapshot.stage,
       side: side ?? _snapshot.side,
-      sessionId: _snapshot.sessionId,
+      sessionId: sessionId ?? _snapshot.sessionId,
       manifest: _snapshot.manifest,
       committedSpreadIndex:
           committedSpreadIndex ?? _snapshot.committedSpreadIndex,
@@ -799,6 +1063,7 @@ class BookModeController extends ChangeNotifier {
       isLeader: isLeader ?? _snapshot.isLeader,
       isCalibrated: isCalibrated ?? _snapshot.isCalibrated,
       peerConnected: peerConnected ?? _snapshot.peerConnected,
+      sensorAvailable: sensorAvailable ?? _snapshot.sensorAvailable,
       lastRssiDbm: lastRssiDbm ?? _snapshot.lastRssiDbm,
       clockOffsetMs: clockOffsetMs ?? _snapshot.clockOffsetMs,
       statusMessage: statusMessage ?? _snapshot.statusMessage,
@@ -819,10 +1084,13 @@ class BookModeController extends ChangeNotifier {
 
   @override
   void dispose() {
-    if (_disposed) return;
     _disposed = true;
+    _exited = true;
+    _sessionGeneration++;
     _rssiTimer?.cancel();
+    _commitScheduleTimer?.cancel();
     _commitVisualTimer?.cancel();
+    _prepareAckTimer?.cancel();
     _motionSub?.cancel();
     _transportSub?.cancel();
     _transport?.stop();

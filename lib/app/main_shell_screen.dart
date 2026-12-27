@@ -9,13 +9,13 @@ import '../features/book_mode/presentation/screens/book_tab_screen.dart';
 import '../features/profile/presentation/screens/profile_settings_screen.dart';
 import '../features/qa/presentation/qa_control_sheet.dart';
 import '../features/recap/presentation/screens/memories_tab_screen.dart';
+import '../shared/i18n/vi_strings.dart';
 import '../shared/theme/album_theme.dart';
 import 'album_app_state.dart';
 
-/// Main 3-Tab Shell cloned 1-to-1 from the user's reference video:
-/// - Clean edge-to-edge full screen (Pure Black `#000000` on Camera, Warm Espresso `#12100E` on Kỷ niệm & Book).
-/// - Compact floating icon-only frosted pill navigation (`Kỷ niệm` | `Camera` | `Book`).
-/// - Default center tab: Camera (index 1).
+/// Main 3-Tab Shell combining the user's approved dark floating pill aesthetic
+/// with clear Vietnamese labels (`Kỷ niệm | Chụp ảnh | Cuốn album`) and a slim
+/// single-line demo disclosure (`Bản thử nghiệm · Dữ liệu mẫu`).
 class MainShellScreen extends StatefulWidget {
   const MainShellScreen({
     super.key,
@@ -33,7 +33,7 @@ class MainShellScreen extends StatefulWidget {
 }
 
 class _MainShellScreenState extends State<MainShellScreen> {
-  int _tabIndex = 1; // Center default: Camera
+  int _tabIndex = 1; // Center default: Chụp ảnh
 
   void _openProfile() {
     Navigator.of(context).push<void>(
@@ -74,35 +74,59 @@ class _MainShellScreenState extends State<MainShellScreen> {
           body: SafeArea(
             child: Stack(
               children: [
-                // Full-height active tab content
-                Positioned.fill(
-                  child: switch (_tabIndex) {
-                    0 => MemoriesTabScreen(
-                        state: widget.appState,
-                        onOpenProfile: _openProfile,
-                        onGoCameraTab: () => setState(() => _tabIndex = 1),
+                Column(
+                  children: [
+                    // Single slim, non-repetitive demo disclosure (Section 2.1)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
                       ),
-                    1 => CameraTabScreen(
-                        state: widget.appState,
-                        onOpenProfile: _openProfile,
-                        onOpenQaSheet: _openQaSheet,
-                        onGoBookTab: () => setState(() => _tabIndex = 2),
+                      color: bgColor,
+                      child: const Text(
+                        ViStrings.demoBanner,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: AlbumTheme.textMuted,
+                        ),
                       ),
-                    _ => BookTabScreen(
-                        state: widget.appState,
-                        nearbyBookPlatform: widget.nearbyBookPlatform,
-                        logger: widget.logger,
-                        onOpenQaSheet: _openQaSheet,
-                        onOpenProfile: _openProfile,
-                      ),
-                  },
+                    ),
+
+                    Expanded(
+                      child: switch (_tabIndex) {
+                        0 => MemoriesTabScreen(
+                            state: widget.appState,
+                            onOpenProfile: _openProfile,
+                            onGoCameraTab: () => setState(() => _tabIndex = 1),
+                          ),
+                        1 => CameraTabScreen(
+                            state: widget.appState,
+                            onOpenProfile: _openProfile,
+                            onOpenQaSheet: _openQaSheet,
+                            onGoBookTab: () => setState(() => _tabIndex = 2),
+                          ),
+                        _ => BookTabScreen(
+                            state: widget.appState,
+                            nearbyBookPlatform: widget.nearbyBookPlatform,
+                            logger: widget.logger,
+                            onOpenQaSheet: _openQaSheet,
+                            onOpenProfile: _openProfile,
+                          ),
+                      },
+                    ),
+                  ],
                 ),
 
-                // Compact Floating Icon-Only Frosted Pill Nav (matching video 00:01..00:24)
+                // Compact Floating Frosted Pill Navigation with clear labels
                 Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 14,
+                  left: 12,
+                  right: 12,
+                  bottom: 12,
                   child: Center(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(999),
@@ -133,26 +157,26 @@ class _MainShellScreenState extends State<MainShellScreen> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                _iconPillItem(
+                                _pillNavItem(
                                   key: const Key('nav_memories_tab'),
                                   icon: Icons.calendar_view_month_rounded,
-                                  semanticLabel: 'Kỷ niệm',
+                                  label: ViStrings.tabMemories,
                                   active: _tabIndex == 0,
                                   onTap: () => setState(() => _tabIndex = 0),
                                 ),
-                                const SizedBox(width: 6),
-                                _iconPillItem(
+                                const SizedBox(width: 4),
+                                _pillNavItem(
                                   key: const Key('nav_camera_tab'),
-                                  icon: Icons.home_rounded,
-                                  semanticLabel: 'Camera',
+                                  icon: Icons.photo_camera_rounded,
+                                  label: ViStrings.tabCamera,
                                   active: _tabIndex == 1,
                                   onTap: () => setState(() => _tabIndex = 1),
                                 ),
-                                const SizedBox(width: 6),
-                                _iconPillItem(
+                                const SizedBox(width: 4),
+                                _pillNavItem(
                                   key: const Key('nav_book_tab'),
-                                  icon: Icons.chat_bubble_rounded,
-                                  semanticLabel: 'Book Mode',
+                                  icon: Icons.auto_stories_rounded,
+                                  label: ViStrings.tabBook,
                                   active: _tabIndex == 2,
                                   onTap: () => setState(() => _tabIndex = 2),
                                 ),
@@ -172,33 +196,48 @@ class _MainShellScreenState extends State<MainShellScreen> {
     );
   }
 
-  Widget _iconPillItem({
+  Widget _pillNavItem({
     required Key key,
     required IconData icon,
-    required String semanticLabel,
+    required String label,
     required bool active,
     required VoidCallback onTap,
   }) {
     return Semantics(
       button: true,
       selected: active,
-      label: semanticLabel,
+      label: label,
       child: InkWell(
         key: key,
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          width: 58,
-          height: 44,
+          constraints: const BoxConstraints(minWidth: 74, minHeight: 46),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: active ? const Color(0xFF3E3B37) : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: Icon(
-            icon,
-            size: 23,
-            color: active ? Colors.white : const Color(0xFF8C8780),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: active ? Colors.white : const Color(0xFF9C968F),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                  color: active ? Colors.white : const Color(0xFF9C968F),
+                ),
+              ),
+            ],
           ),
         ),
       ),

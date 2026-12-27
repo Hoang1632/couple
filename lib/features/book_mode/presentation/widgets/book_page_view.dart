@@ -110,7 +110,7 @@ class BookPageView extends StatelessWidget {
                   fontSize: 12,
                   letterSpacing: 1.0,
                   fontWeight: FontWeight.w800,
-                  color: AlbumTheme.recapStart,
+                  color: Color(0xFF9A6B2F),
                 ),
               ),
               const Spacer(),
@@ -200,7 +200,7 @@ class BookPageView extends StatelessWidget {
                 const Icon(
                   Icons.place_outlined,
                   size: 14,
-                  color: AlbumTheme.recapStart,
+                  color: Color(0xFF9A6B2F),
                 ),
                 const SizedBox(width: 3),
                 Expanded(
@@ -210,7 +210,7 @@ class BookPageView extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12,
-                      color: AlbumTheme.recapStart,
+                      color: Color(0xFF9A6B2F),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -234,11 +234,11 @@ class BookPageView extends StatelessWidget {
             const Icon(
               Icons.menu_book_rounded,
               size: 46,
-              color: AlbumTheme.recapStart,
+              color: Color(0xFF9A6B2F),
             ),
             const SizedBox(height: 14),
             const Text(
-              'Trang gấp cuối phiên',
+              'Trang cuối',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 18,
@@ -247,10 +247,10 @@ class BookPageView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              'Phiên đọc có $totalPhotos ảnh (số lẻ nên trang phải cuối là tờ lót giấy vải trống, không lặp hay cắt ảnh).',
+            const Text(
+              'Bạn đã xem hết album này.',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 color: AlbumTheme.bookInkMuted,
                 height: 1.45,

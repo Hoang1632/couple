@@ -50,7 +50,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Album chung đã khép lại. Mở Hồ sơ → Bảng QA để khôi phục dữ liệu mẫu.',
+            'Cuốn album đã khép lại. Không thể thêm ảnh mới vào album chung.',
           ),
         ),
       );
@@ -119,7 +119,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                                   ),
                                 ),
                                 Text(
-                                  'Lưu mô phỏng cục bộ (chưa tải lên máy chủ)',
+                                  'Ảnh chỉ lưu trong bản thử nghiệm.',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: AlbumTheme.textSecondary,
@@ -153,8 +153,8 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                         controller: captionCtrl,
                         maxLength: 100,
                         decoration: InputDecoration(
-                          labelText: 'Thêm tin nhắn...',
-                          hintText: 'Viết vài chữ cho khoảnh khắc này...',
+                          labelText: 'Ghi chú',
+                          hintText: 'Viết vài lời về khoảnh khắc này…',
                           filled: true,
                           fillColor: AlbumTheme.cardElevated,
                           border: OutlineInputBorder(
@@ -174,7 +174,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                             locationCtrl.text = v ? 'Hải Phòng' : '';
                           }),
                           title: const Text(
-                            'Gắn địa điểm (tùy chọn)',
+                            'Thêm địa điểm (không bắt buộc)',
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
@@ -183,7 +183,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                           subtitle: Text(
                             attachGps
                                 ? 'Hiển thị: Hải Phòng (mẫu)'
-                                : 'Tắt — không đính kèm vị trí',
+                                : 'Không kèm vị trí',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AlbumTheme.textSecondary,
@@ -197,8 +197,8 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                         onPressed: () => Navigator.of(ctx).pop(true),
                         child: Text(
                           widget.state.isOfficiallyPaired
-                              ? 'Gửi vào Album cặp đôi'
-                              : 'Lưu vào Album cá nhân',
+                              ? 'Thêm vào album chung'
+                              : 'Lưu riêng',
                         ),
                       ),
                     ],
@@ -212,17 +212,19 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
     );
 
     if (confirmed == true && mounted) {
-      widget.state.publishPhoto(
+      final saved = widget.state.publishPhoto(
         caption: captionCtrl.text,
         locationLabel: attachGps ? locationCtrl.text : null,
       );
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Đã lưu ảnh cho ngày ${AlbumAppState.formatDdMmYyyy(widget.state.nowUtc)}',
+      if (saved != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Đã lưu ảnh ngày ${AlbumAppState.formatDdMmYyyy(widget.state.nowUtc, convertFromUtc: true)}',
+            ),
           ),
-        ),
-      );
+        );
+      }
     }
     captionCtrl.dispose();
     locationCtrl.dispose();
@@ -247,7 +249,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                     children: [
                       const Expanded(
                         child: Text(
-                          'Chọn ảnh từ thư viện mẫu',
+                          'Chọn ảnh mẫu',
                           style: TextStyle(
                             fontSize: 16.5,
                             fontWeight: FontWeight.w700,
@@ -334,10 +336,10 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
   void _openStatusDetailSheet() {
     final s = widget.state;
     const statuses = <(String emoji, String text)>[
-      ('☕', 'Đang uống cà phê'),
-      ('📚', 'Đang bận học'),
-      ('🌙', 'Đang nhớ người ấy'),
-      ('🎵', 'Đang nghe nhạc'),
+      ('☕', 'Cà phê'),
+      ('📚', 'Đang học'),
+      ('🌙', 'Nhớ người ấy'),
+      ('🎵', 'Nghe nhạc'),
     ];
 
     showModalBottomSheet<void>(
@@ -357,7 +359,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                       children: [
                         const Expanded(
                           child: Text(
-                            'Album cặp đôi & Trạng thái',
+                            'Hôm nay bạn thế nào?',
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w700,
@@ -397,20 +399,10 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Từ ${AlbumAppState.formatDdMmYyyy(s.anniversaryDate)} • ${s.totalFriendsCount} người bạn',
+                            'Từ ${AlbumAppState.formatDdMmYyyy(s.anniversaryDate)}',
                             style: const TextStyle(
                               fontSize: 12.5,
                               color: Color(0xFFD9D4CC),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: () {
-                              Navigator.of(ctx).pop();
-                              widget.onOpenQaSheet();
-                            },
-                            child: Text(
-                              'Mở Bảng QA (${s.qaRole == QaDeviceRole.personA ? 'Máy A' : 'Máy B'})',
                             ),
                           ),
                         ],
@@ -459,7 +451,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                                 ),
                                 if (active)
                                   const Text(
-                                    'Đang hiện',
+                                    'Đã chọn',
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
@@ -518,7 +510,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 20),
                     child: Text(
-                      'Không có thông báo mới.',
+                      'Bạn chưa có thông báo mới.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AlbumTheme.textSecondary),
                     ),
@@ -565,9 +557,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
         : pool[(s.selectedCameraPhotoIdx + 2) % pool.length].assetPath;
     final activeCol = s.activeMedia;
     final latestThumb = activeCol.isNotEmpty ? activeCol.first.assetPath : null;
-    final avatarAsset = pool.length >= 2
-        ? pool[s.qaRole == QaDeviceRole.personA ? 0 : 1].assetPath
-        : null;
+    final avatarAsset = s.currentUserAvatarAsset;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(6, 10, 6, 94),
@@ -641,7 +631,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                               child: Text(
                                 s.isOfficiallyPaired
                                     ? '${s.loveDaysCount} ngày · ${s.statusEmoji}'
-                                    : 'Ghép đôi',
+                                    : 'Kết nối với người ấy',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -778,21 +768,27 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                   Positioned(
                     top: 18,
                     left: 20,
-                    child: InkWell(
-                      key: const Key('cam_flash_btn'),
-                      onTap: s.toggleFlash,
-                      customBorder: const CircleBorder(),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Icon(
-                          Icons.bolt_rounded,
-                          size: 28,
-                          color: s.flashEnabled
-                              ? AlbumTheme.amberGold
-                              : Colors.white,
-                          shadows: const [
-                            Shadow(color: Colors.black54, blurRadius: 8),
-                          ],
+                    child: Semantics(
+                      button: true,
+                      label: s.flashEnabled
+                          ? 'Đèn flash (thử nghiệm): Bật'
+                          : 'Đèn flash (thử nghiệm): Tắt',
+                      child: InkWell(
+                        key: const Key('cam_flash_btn'),
+                        onTap: s.toggleFlash,
+                        customBorder: const CircleBorder(),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.bolt_rounded,
+                            size: 28,
+                            color: s.flashEnabled
+                                ? AlbumTheme.amberGold
+                                : Colors.white,
+                            shadows: const [
+                              Shadow(color: Colors.black54, blurRadius: 8),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -802,41 +798,50 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                   Positioned(
                     top: 18,
                     right: 20,
-                    child: InkWell(
-                      key: const Key('cam_timer_btn'),
-                      onTap: s.cycleTimer,
-                      customBorder: const CircleBorder(),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (s.timerSeconds > 0)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 4),
-                                child: Text(
-                                  '${s.timerSeconds}s',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                    color: AlbumTheme.amberGold,
-                                    shadows: [
-                                      Shadow(color: Colors.black87, blurRadius: 6),
-                                    ],
+                    child: Semantics(
+                      button: true,
+                      label: s.timerSeconds > 0
+                          ? 'Hẹn giờ: ${s.timerSeconds} giây'
+                          : 'Hẹn giờ: Tắt',
+                      child: InkWell(
+                        key: const Key('cam_timer_btn'),
+                        onTap: s.cycleTimer,
+                        customBorder: const CircleBorder(),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (s.timerSeconds > 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 4),
+                                  child: Text(
+                                    '${s.timerSeconds}s',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: AlbumTheme.amberGold,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black87,
+                                          blurRadius: 6,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
+                              Icon(
+                                Icons.timer_outlined,
+                                size: 26,
+                                color: s.timerSeconds > 0
+                                    ? AlbumTheme.amberGold
+                                    : Colors.white,
+                                shadows: const [
+                                  Shadow(color: Colors.black54, blurRadius: 8),
+                                ],
                               ),
-                            Icon(
-                              Icons.timer_outlined,
-                              size: 26,
-                              color: s.timerSeconds > 0
-                                  ? AlbumTheme.amberGold
-                                  : Colors.white,
-                              shadows: const [
-                                Shadow(color: Colors.black54, blurRadius: 8),
-                              ],
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1014,7 +1019,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
                   customBorder: const CircleBorder(),
                   child: Semantics(
                     button: true,
-                    label: 'Đổi camera trước sau',
+                    label: 'Đổi góc chụp (thử nghiệm)',
                     child: const SizedBox(
                       width: 52,
                       height: 52,
@@ -1034,7 +1039,7 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
 
           const SizedBox(height: 24),
 
-          // Centered Minimal History Row (`[thumb] Lịch sử ⌄`, matching video 00:01)
+          // Centered Minimal History Row (`[thumb] Ảnh gần đây (N) ⌄`)
           Center(
             child: InkWell(
               key: const Key('camera_history_bar'),
@@ -1042,48 +1047,51 @@ class _CameraTabScreenState extends State<CameraTabScreen> {
               borderRadius: BorderRadius.circular(18),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        color: AlbumTheme.cardElevated,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          color: AlbumTheme.cardElevated,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: latestThumb != null
+                            ? Image.asset(
+                                latestThumb,
+                                fit: BoxFit.cover,
+                                cacheWidth: 96,
+                              )
+                            : const Icon(
+                                Icons.photo_outlined,
+                                size: 16,
+                                color: AlbumTheme.textSecondary,
+                              ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Ảnh gần đây (${activeCol.length})',
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
                         ),
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: latestThumb != null
-                          ? Image.asset(
-                              latestThumb,
-                              fit: BoxFit.cover,
-                              cacheWidth: 96,
-                            )
-                          : const Icon(
-                              Icons.photo_outlined,
-                              size: 16,
-                              color: AlbumTheme.textSecondary,
-                            ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'Lịch sử',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 22,
+                        color: Color(0xFF9C968F),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 22,
-                      color: Color(0xFF9C968F),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

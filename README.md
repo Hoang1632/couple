@@ -58,13 +58,13 @@ flutter devices
 ## 3. Lệnh kiểm thử & Build APK
 
 ```powershell
-cd "a:\ablum couple\album_cap_doi"
+# Chạy từ thư mục gốc dự án (nơi chứa pubspec.yaml)
 
 # 1. Kiểm tra phân tích tĩnh (app + plugin)
-cd plugins\nearby_book
+Push-Location plugins\nearby_book
 flutter analyze
 flutter test
-cd ..\..
+Pop-Location
 flutter analyze
 
 # 2. Chạy toàn bộ unit test, widget test và two-device loopback test

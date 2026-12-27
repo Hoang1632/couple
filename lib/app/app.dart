@@ -16,12 +16,17 @@ class AlbumCapDoiApp extends StatefulWidget {
     this.nearbyBookPlatform,
     this.logger,
     this.initialClockUtc,
+    this.appBuilder,
   });
 
   final AlbumRepository? albumRepository;
   final NearbyBookPlatform? nearbyBookPlatform;
   final PrivacySafeLogger? logger;
   final DateTime? initialClockUtc;
+
+  /// Optional `MaterialApp.builder` hook (used by responsive tests so MediaQuery
+  /// textScaler applies inside every route rather than being overridden).
+  final TransitionBuilder? appBuilder;
 
   @override
   State<AlbumCapDoiApp> createState() => _AlbumCapDoiAppState();
@@ -56,6 +61,7 @@ class _AlbumCapDoiAppState extends State<AlbumCapDoiApp> {
       title: ViStrings.appTitle,
       debugShowCheckedModeBanner: false,
       theme: AlbumTheme.dark(),
+      builder: widget.appBuilder,
       initialRoute: AppRouter.homeRoute,
       onGenerateRoute: (settings) => AppRouter.onGenerateRoute(
         settings,
