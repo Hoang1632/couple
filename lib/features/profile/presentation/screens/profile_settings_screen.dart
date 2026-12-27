@@ -5,13 +5,14 @@ import '../../../../shared/i18n/vi_strings.dart';
 import '../../../../shared/theme/album_theme.dart';
 import '../../../burn_album/domain/burn_album_contracts.dart';
 
-/// Profile & Settings screen matching `album_cap_doi_v1.3.html` 1-to-1:
-/// - Sticky dark header with circular `<` back button + centered `Hồ sơ & Cài đặt` + `QA · Máy A/B`.
-/// - Centered 80×80 photo avatar hero (`3px solid #FFB800`) + name + `Tài khoản mô phỏng`.
-/// - Clickable `Danh sách bạn bè (7)` card opening dedicated Friends Bottom Sheet
-///   (own couple `.gold-card` prioritized at top + `Tất cả / Cặp đôi / Cá nhân` filters).
-/// - Grouped `#1C1A18` card `Cài đặt cặp đôi & Riêng tư` (switch default OFF, `DD/MM/YYYY`, `~803 MB/năm`).
-/// - Grouped `#1C1A18` card `Quản lý album chung` (independent Leave + 2-step × 2-person Burn).
+/// Profile & Settings screen cloned 1-to-1 from video frames 00:17–00:22:
+/// - Warm espresso-black sheet `#141210` with top drag handle & circular `<` back button.
+/// - Centered 94×94 circular photo avatar with thick `#FFB800` ring + mood emojis + handle link.
+/// - 4-column circular quick actions row (`7 người bạn`, `Bảng QA`, `Ngày yêu`, `Chế độ đôi`).
+/// - Gold-bordered feature banner card (`💛 Album Cặp Đôi · 276 ngày >`).
+/// - `Tiện ích` section (`Mới +`) with dark rounded card and gold-bordered `+ Tạo` preview.
+/// - Grouped iOS-style dark settings lists (`Cài đặt cặp đôi` with gold switches,
+///   `Tổng quát & Quyền riêng tư`, and `Vùng nguy hiểm` in coral red `#FF5A52`).
 class ProfileSettingsScreen extends StatelessWidget {
   const ProfileSettingsScreen({
     super.key,
@@ -38,7 +39,7 @@ class ProfileSettingsScreen extends StatelessWidget {
   }
 
   void _openFriendsSheet(BuildContext context) {
-    var filter = 'all'; // 'all' | 'couples' | 'singles'
+    var filter = 'all';
     final pool = state.cameraSamplePool;
 
     showModalBottomSheet<void>(
@@ -86,7 +87,6 @@ class ProfileSettingsScreen extends StatelessWidget {
                         child: ListView(
                           controller: scrollController,
                           children: [
-                            // Priority Own Couple Gold Card
                             if (state.isOfficiallyPaired) ...[
                               const Text(
                                 'Hai người đang yêu nhau (Ưu tiên)',
@@ -104,21 +104,25 @@ class ProfileSettingsScreen extends StatelessWidget {
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
                                     colors: [
-                                      Color(0x24FFB800),
-                                      Color(0xF51C1A18),
+                                      Color(0x28FFB800),
+                                      Color(0xF5211E1B),
                                     ],
                                   ),
-                                  borderRadius: BorderRadius.circular(18),
+                                  borderRadius: BorderRadius.circular(20),
                                   border: Border.all(
                                     color: AlbumTheme.amberGold
-                                        .withValues(alpha: 0.42),
+                                        .withValues(alpha: 0.45),
                                   ),
                                 ),
                                 child: Row(
                                   children: [
                                     _overlappingPhotoAvatars(
-                                      pool.length >= 2 ? pool[0].assetPath : null,
-                                      pool.length >= 2 ? pool[1].assetPath : null,
+                                      pool.length >= 2
+                                          ? pool[0].assetPath
+                                          : null,
+                                      pool.length >= 2
+                                          ? pool[1].assetPath
+                                          : null,
                                       'A',
                                       'M',
                                     ),
@@ -155,7 +159,6 @@ class ProfileSettingsScreen extends StatelessWidget {
                               const SizedBox(height: 12),
                             ],
 
-                            // Filter header: Bạn bè khác | Tất cả / Cặp đôi / Cá nhân
                             Wrap(
                               spacing: 8,
                               runSpacing: 8,
@@ -302,10 +305,6 @@ class ProfileSettingsScreen extends StatelessWidget {
                                     decoration: BoxDecoration(
                                       color: AlbumTheme.control,
                                       borderRadius: BorderRadius.circular(18),
-                                      border: Border.all(
-                                        color:
-                                            Colors.white.withValues(alpha: 0.06),
-                                      ),
                                     ),
                                     child: Row(
                                       children: [
@@ -475,14 +474,14 @@ class ProfileSettingsScreen extends StatelessWidget {
     }
   }
 
-  /// Independent 2-step confirmation flow for the currently active device role (P0.3).
-  /// Cancel is ALWAYS the prominent default option on both steps.
   Future<void> _startTwoStepBurnFlow(BuildContext context) async {
     final step1 = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AlbumTheme.card,
-        title: Text('Khép lại cuốn album? · Bước 1/2 (${state.currentUserDisplay})'),
+        title: Text(
+          'Khép lại cuốn album? · Bước 1/2 (${state.currentUserDisplay})',
+        ),
         content: const Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -525,7 +524,9 @@ class ProfileSettingsScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AlbumTheme.card,
-        title: Text('Xác nhận lần cuối · Bước 2/2 (${state.currentUserDisplay})'),
+        title: Text(
+          'Xác nhận lần cuối · Bước 2/2 (${state.currentUserDisplay})',
+        ),
         content: Text(
           isSecondVote
               ? 'Người kia đã xác nhận trước đó (1/2 phiếu). Nếu bạn xác nhận lần 2 này, '
@@ -545,7 +546,9 @@ class ProfileSettingsScreen extends StatelessWidget {
             onPressed: () => Navigator.of(ctx).pop(true),
             style: TextButton.styleFrom(foregroundColor: AlbumTheme.danger),
             child: Text(
-              isSecondVote ? 'Đồng ý khép lại album (2/2)' : 'Gửi phiếu xác nhận (1/2)',
+              isSecondVote
+                  ? 'Đồng ý khép lại album (2/2)'
+                  : 'Gửi phiếu xác nhận (1/2)',
             ),
           ),
         ],
@@ -566,6 +569,29 @@ class ProfileSettingsScreen extends StatelessWidget {
     );
   }
 
+  void _showPrivacyInfo(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AlbumTheme.card,
+        title: const Text('Quyền riêng tư & Dữ liệu'),
+        content: const Text(
+          '${ViStrings.mockHeaderLabel}.\n\n'
+          '• Album cá nhân và Album cặp đôi tách biệt hoàn toàn.\n'
+          '• Chế độ hiển thị đôi với bạn bè mặc định TẮT.\n'
+          '• Đốt album chung luôn yêu cầu 2 bước xác nhận độc lập từ cả 2 người.',
+          style: TextStyle(fontSize: 13, height: 1.45),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Đã hiểu'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -576,79 +602,50 @@ class ProfileSettingsScreen extends StatelessWidget {
         final avatarAsset = pool.length >= 2
             ? pool[state.qaRole == QaDeviceRole.personA ? 0 : 1].assetPath
             : null;
-        final displayName =
-            state.qaRole == QaDeviceRole.personA ? 'Bạn (Máy A)' : 'Người ấy (Máy B)';
+        final roleHandle = state.qaRole == QaDeviceRole.personA
+            ? 'album.capdoi/an-minh'
+            : 'album.capdoi/minh-an';
 
         return Scaffold(
-          backgroundColor: AlbumTheme.obsidian,
+          backgroundColor: const Color(0xFF141210),
           body: SafeArea(
             child: Column(
               children: [
-                // Sticky Header matching HTML (circular #22201E back button + centered title + QA)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: const BoxDecoration(
-                    color: AlbumTheme.obsidian,
-                    border: Border(bottom: BorderSide(color: AlbumTheme.hairline)),
-                  ),
-                  child: Row(
+                // Top sheet drag handle + subtle back button (matching video 00:17)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      InkWell(
-                        key: const Key('profile_back_btn'),
-                        onTap: () => Navigator.of(context).pop(),
-                        customBorder: const CircleBorder(),
-                        child: Semantics(
-                          button: true,
-                          label: 'Quay lại',
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AlbumTheme.control,
-                            ),
-                            child: const Icon(
-                              Icons.chevron_left_rounded,
-                              color: Colors.white,
-                              size: 24,
-                            ),
-                          ),
+                      Container(
+                        width: 40,
+                        height: 4.5,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                       ),
-                      const Expanded(
-                        child: Text(
-                          'Hồ sơ & Cài đặt',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      InkWell(
-                        onTap: onOpenQaSheet,
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AlbumTheme.control,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: AlbumTheme.amberGold.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Text(
-                            state.qaRole == QaDeviceRole.personA
-                                ? 'QA · A'
-                                : 'QA · B',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AlbumTheme.amberGold,
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: InkWell(
+                          key: const Key('profile_back_btn'),
+                          onTap: () => Navigator.of(context).pop(),
+                          customBorder: const CircleBorder(),
+                          child: Semantics(
+                            button: true,
+                            label: 'Quay lại',
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AlbumTheme.control,
+                              ),
+                              child: const Icon(
+                                Icons.chevron_left_rounded,
+                                color: Colors.white,
+                                size: 24,
+                              ),
                             ),
                           ),
                         ),
@@ -657,24 +654,24 @@ class ProfileSettingsScreen extends StatelessWidget {
                   ),
                 ),
 
-                // Scrollable Body
+                // Scrollable Body matching video 00:17..00:22
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 36),
+                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 36),
                     children: [
-                      // 1. Centered 80×80 Photo Avatar Hero (matching HTML)
+                      // 1. 94×94 Centered Gold-Ringed Avatar Hero (video 00:17)
                       Center(
                         child: Column(
                           children: [
                             Container(
-                              width: 82,
-                              height: 82,
-                              padding: const EdgeInsets.all(3),
+                              width: 96,
+                              height: 96,
+                              padding: const EdgeInsets.all(4),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: AlbumTheme.amberGold,
-                                  width: 3,
+                                  width: 3.5,
                                 ),
                               ),
                               child: ClipOval(
@@ -682,7 +679,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                                     ? Image.asset(
                                         avatarAsset,
                                         fit: BoxFit.cover,
-                                        cacheWidth: 200,
+                                        cacheWidth: 220,
                                       )
                                     : Container(
                                         color: AlbumTheme.control,
@@ -693,21 +690,30 @@ class ProfileSettingsScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              displayName,
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
+                              '💛 ${state.statusEmoji}',
+                              style: const TextStyle(fontSize: 18),
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              state.isOfficiallyPaired
-                                  ? 'Tài khoản mô phỏng • 💛 ${state.loveDaysCount} ngày'
-                                  : 'Tài khoản mô phỏng • Chế độ cá nhân',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AlbumTheme.textSecondary,
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    roleHandle,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: AlbumTheme.textSecondary,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  const Icon(
+                                    Icons.link_rounded,
+                                    size: 14,
+                                    color: AlbumTheme.textSecondary,
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -715,41 +721,95 @@ class ProfileSettingsScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 20),
 
-                      // 2. Clickable Friends Entry Card (ONLY inside Profile)
+                      // 2. 4-Column Circular Quick Actions Row (video 00:17, 00:22)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _quickCircleAction(
+                            key: const Key('open_friends_sheet_btn'),
+                            icon: Icons.people_alt_rounded,
+                            label: '${state.totalFriendsCount} người bạn',
+                            onTap: () => _openFriendsSheet(context),
+                          ),
+                          _quickCircleAction(
+                            key: const Key('open_qa_sheet_btn'),
+                            icon: Icons.qr_code_2_rounded,
+                            label: state.qaRole == QaDeviceRole.personA
+                                ? 'QA · Máy A'
+                                : 'QA · Máy B',
+                            onTap: onOpenQaSheet,
+                          ),
+                          _quickCircleAction(
+                            icon: Icons.calendar_today_rounded,
+                            label: 'Ngày yêu',
+                            onTap: state.isOfficiallyPaired
+                                ? () => _pickAnniversaryDate(context)
+                                : null,
+                          ),
+                          _quickCircleAction(
+                            icon: Icons.ios_share_rounded,
+                            label: 'Quyền riêng tư',
+                            onTap: () => _showPrivacyInfo(context),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+
+                      // 3. Gold-Bordered Feature Highlight Card (video 00:17)
                       InkWell(
-                        key: const Key('open_friends_sheet_btn'),
-                        onTap: () => _openFriendsSheet(context),
-                        borderRadius: BorderRadius.circular(18),
+                        onTap: state.isOfficiallyPaired
+                            ? () => _pickAnniversaryDate(context)
+                            : state.sendPairInvite,
+                        borderRadius: BorderRadius.circular(22),
                         child: Container(
-                          constraints: const BoxConstraints(minHeight: 60),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
+                            horizontal: 18,
+                            vertical: 16,
                           ),
                           decoration: BoxDecoration(
-                            color: AlbumTheme.card,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: AlbumTheme.hairline),
+                            gradient: const LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              colors: [
+                                Color(0x22FFB800),
+                                Color(0xFF1F1C18),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: AlbumTheme.amberGold.withValues(alpha: 0.65),
+                              width: 1.2,
+                            ),
                           ),
                           child: Row(
                             children: [
+                              const Icon(
+                                Icons.favorite_rounded,
+                                color: AlbumTheme.amberGold,
+                                size: 30,
+                              ),
+                              const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Danh sách bạn bè (${state.totalFriendsCount})',
+                                      state.isOfficiallyPaired
+                                          ? 'Album cặp đôi · ${state.loveDaysCount} ngày'
+                                          : 'Bắt đầu ghép đôi 2 chiều',
                                       style: const TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
                                         color: Colors.white,
                                       ),
                                     ),
                                     const SizedBox(height: 3),
-                                    const Text(
-                                      'Ưu tiên cặp đôi ở trên • Có chế độ đôi cho bạn bè',
-                                      style: TextStyle(
-                                        fontSize: 12,
+                                    Text(
+                                      state.isOfficiallyPaired
+                                          ? 'Từ ${AlbumAppState.formatDdMmYyyy(state.anniversaryDate)} · Khám phá tính năng đôi'
+                                          : 'Chỉ kích hoạt khi cả hai đồng ý xác nhận',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
                                         color: AlbumTheme.textSecondary,
                                       ),
                                     ),
@@ -759,22 +819,21 @@ class ProfileSettingsScreen extends StatelessWidget {
                               const SizedBox(width: 8),
                               const Icon(
                                 Icons.chevron_right_rounded,
-                                color: AlbumTheme.amberGold,
+                                color: AlbumTheme.textSecondary,
                               ),
                             ],
                           ),
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 22),
 
-                      // Two-sided pairing card when not yet paired
+                      // Two-sided pairing actions when not yet officially paired
                       if (stage != RelationshipStage.official) ...[
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: AlbumTheme.card,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: AlbumTheme.hairline),
+                            borderRadius: BorderRadius.circular(22),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -787,12 +846,13 @@ class ProfileSettingsScreen extends StatelessWidget {
                                   color: Colors.white,
                                 ),
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 10),
                               if (stage == RelationshipStage.single)
                                 FilledButton.icon(
                                   key: const Key('profile_send_invite_btn'),
                                   onPressed: state.sendPairInvite,
-                                  icon: const Icon(Icons.favorite_outline_rounded),
+                                  icon:
+                                      const Icon(Icons.favorite_outline_rounded),
                                   label: const Text('Gửi lời mời ghép đôi'),
                                 )
                               else if (state.canCurrentRoleRespondToInvite)
@@ -839,118 +899,134 @@ class ProfileSettingsScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 20),
                       ],
 
-                      // 3. Grouped Card: Cài đặt cặp đôi & Riêng tư
-                      const Padding(
-                        padding: EdgeInsets.only(left: 4, bottom: 8),
-                        child: Text(
-                          'Cài đặt cặp đôi & Riêng tư',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                      // 4. Tiện ích Section (matching video 00:17–00:18)
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.widgets_outlined,
+                            size: 18,
                             color: AlbumTheme.textSecondary,
                           ),
-                        ),
-                      ),
-                      Material(
-                        color: AlbumTheme.card,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          side: const BorderSide(color: AlbumTheme.hairline),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          children: [
-                            SwitchListTile(
-                              key: const Key('public_couple_badge_switch'),
-                              value: state.publicCoupleBadge,
-                              onChanged: state.isOfficiallyPaired
-                                  ? state.setPublicCoupleBadge
-                                  : null,
-                              title: const Text(
-                                'Hiện Chế độ đôi với bạn bè',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: const Text(
-                                'Mặc định tắt • Không chia sẻ ảnh hay Recap',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: AlbumTheme.textSecondary,
-                                ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Tiện ích',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
                               ),
                             ),
-                            const Divider(height: 1),
-                            InkWell(
-                              key: const Key('profile_anniversary_btn'),
-                              onTap: state.isOfficiallyPaired
-                                  ? () => _pickAnniversaryDate(context)
-                                  : null,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 15,
+                          ),
+                          InkWell(
+                            onTap: () => _openFriendsSheet(context),
+                            borderRadius: BorderRadius.circular(12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  'Mới',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AlbumTheme.amberGold,
+                                  ),
                                 ),
-                                child: Row(
+                                const SizedBox(width: 6),
+                                Container(
+                                  width: 22,
+                                  height: 22,
+                                  decoration: BoxDecoration(
+                                    color: AlbumTheme.amberGold,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Icon(
+                                    Icons.add_rounded,
+                                    size: 16,
+                                    color: Color(0xFF141210),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AlbumTheme.card,
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Row(
+                          children: [
+                            InkWell(
+                              onTap: onOpenQaSheet,
+                              borderRadius: BorderRadius.circular(18),
+                              child: Container(
+                                width: 106,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                  horizontal: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AlbumTheme.cardElevated,
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Column(
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Ngày bắt đầu yêu',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.white,
+                                    Container(
+                                      width: 54,
+                                      height: 54,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: AlbumTheme.amberGold,
+                                          width: 2.2,
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      AlbumAppState.formatDdMmYyyy(
-                                        state.anniversaryDate,
-                                      ),
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
+                                      child: const Icon(
+                                        Icons.add_rounded,
                                         color: AlbumTheme.amberGold,
+                                        size: 28,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    const Text(
+                                      'Tạo',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
-                            const Divider(height: 1),
-                            const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 15,
-                              ),
-                              child: Row(
+                            const SizedBox(width: 14),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Dung lượng ước tính',
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
-                                      ),
+                                  Text(
+                                    'Widget màn hình chính',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
                                     ),
                                   ),
-                                  SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      ViStrings.storageEstimateLabel,
-                                      textAlign: TextAlign.end,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AlbumTheme.textSecondary,
-                                      ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    'Xem ảnh mới nhất của người ấy ngay ngoài màn hình chính (dự kiến G2).',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AlbumTheme.textSecondary,
+                                      height: 1.4,
                                     ),
                                   ),
                                 ],
@@ -959,16 +1035,134 @@ class ProfileSettingsScreen extends StatelessWidget {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 22),
 
-                      // 4. Grouped Card: Quản lý album chung (Separate Leave vs 2-Vote Burn)
+                      // 5. Grouped iOS-style Settings: Cài đặt cặp đôi (video 00:18..00:20)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 6, bottom: 8),
+                        child: Text(
+                          'Cài đặt cặp đôi',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AlbumTheme.textSecondary,
+                          ),
+                        ),
+                      ),
+                      Material(
+                        color: AlbumTheme.card,
+                        borderRadius: BorderRadius.circular(22),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            SwitchListTile(
+                              key: const Key('public_couple_badge_switch'),
+                              secondary: const Icon(
+                                Icons.favorite_rounded,
+                                color: AlbumTheme.amberGold,
+                                size: 22,
+                              ),
+                              value: state.publicCoupleBadge,
+                              onChanged: state.isOfficiallyPaired
+                                  ? state.setPublicCoupleBadge
+                                  : null,
+                              title: const Text(
+                                'Hiện Chế độ đôi với bạn bè',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const Divider(height: 1, indent: 52),
+                            SwitchListTile(
+                              secondary: const Icon(
+                                Icons.local_fire_department_rounded,
+                                color: AlbumTheme.amberGold,
+                                size: 22,
+                              ),
+                              value: state.streakReminderEnabled,
+                              onChanged: state.setStreakReminderEnabled,
+                              title: const Text(
+                                'Nhắc giữ chuỗi mỗi ngày',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const Divider(height: 1, indent: 52),
+                            _settingsRow(
+                              key: const Key('profile_anniversary_btn'),
+                              icon: Icons.cake_outlined,
+                              label: 'Ngày bắt đầu yêu',
+                              trailingText: AlbumAppState.formatDdMmYyyy(
+                                state.anniversaryDate,
+                              ),
+                              trailingColor: AlbumTheme.amberGold,
+                              onTap: state.isOfficiallyPaired
+                                  ? () => _pickAnniversaryDate(context)
+                                  : null,
+                            ),
+                            const Divider(height: 1, indent: 52),
+                            _settingsRow(
+                              icon: Icons.cloud_outlined,
+                              label: 'Dung lượng ước tính',
+                              trailingText: ViStrings.storageEstimateLabel,
+                              showChevron: false,
+                              onTap: null,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+
+                      // 6. Grouped Settings: Tổng quát (video 00:19..00:20)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 6, bottom: 8),
+                        child: Text(
+                          'Tổng quát',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AlbumTheme.textSecondary,
+                          ),
+                        ),
+                      ),
+                      Material(
+                        color: AlbumTheme.card,
+                        borderRadius: BorderRadius.circular(22),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            _settingsRow(
+                              icon: Icons.tune_rounded,
+                              label: 'Bảng điều khiển QA (Máy A / B)',
+                              trailingText: state.qaRole == QaDeviceRole.personA
+                                  ? 'Máy A'
+                                  : 'Máy B',
+                              trailingColor: AlbumTheme.amberGold,
+                              onTap: onOpenQaSheet,
+                            ),
+                            const Divider(height: 1, indent: 52),
+                            _settingsRow(
+                              icon: Icons.privacy_tip_outlined,
+                              label: 'Quyền riêng tư và dữ liệu',
+                              onTap: () => _showPrivacyInfo(context),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // 7. Vùng nguy hiểm (matching video 00:21!)
                       if (state.isOfficiallyPaired) ...[
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 22),
                         const Padding(
-                          padding: EdgeInsets.only(left: 4, bottom: 8),
+                          padding: EdgeInsets.only(left: 6, bottom: 8),
                           child: Text(
-                            'Quản lý album chung',
+                            'Vùng nguy hiểm',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 14,
                               fontWeight: FontWeight.w700,
                               color: AlbumTheme.textSecondary,
                             ),
@@ -976,82 +1170,33 @@ class ProfileSettingsScreen extends StatelessWidget {
                         ),
                         Material(
                           color: AlbumTheme.card,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            side: const BorderSide(color: AlbumTheme.hairline),
-                          ),
+                          borderRadius: BorderRadius.circular(22),
                           clipBehavior: Clip.antiAlias,
                           child: Column(
                             children: [
-                              InkWell(
+                              _settingsRow(
                                 key: const Key('profile_leave_couple_btn'),
+                                icon: Icons.logout_rounded,
+                                label: 'Rời cặp & Thu hồi chia sẻ',
+                                trailingText: 'Độc lập',
                                 onTap: () => _confirmLeaveCouple(context),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 15,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Rời cặp & Thu hồi chia sẻ',
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        'Độc lập',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: AlbumTheme.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
                               ),
-                              const Divider(height: 1),
-                              InkWell(
+                              const Divider(height: 1, indent: 52),
+                              _settingsRow(
                                 key: const Key('profile_burn_btn'),
+                                icon: Icons.delete_forever_outlined,
+                                iconColor: AlbumTheme.danger,
+                                label: 'Đốt album chung',
+                                labelColor: AlbumTheme.danger,
+                                trailingText: state.isSharedAlbumDeleted
+                                    ? 'Đã khóa (2/2)'
+                                    : state.activeBurnVoteCount == 1
+                                        ? 'Đang chờ (1/2)'
+                                        : 'Cần 2 người',
+                                trailingColor: AlbumTheme.danger,
                                 onTap: state.isSharedAlbumDeleted
                                     ? null
                                     : () => _startTwoStepBurnFlow(context),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 15,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      const Expanded(
-                                        child: Text(
-                                          'Đốt album chung',
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: AlbumTheme.danger,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        state.isSharedAlbumDeleted
-                                            ? 'Đã khóa (2/2)'
-                                            : state.activeBurnVoteCount == 1
-                                                ? 'Đang chờ (1/2)'
-                                                : 'Cần 2 người',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: AlbumTheme.danger,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
                               ),
                               if (!state.isSharedAlbumDeleted &&
                                   state.activeBurnVoteCount == 1) ...[
@@ -1080,6 +1225,114 @@ class ProfileSettingsScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _quickCircleAction({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required VoidCallback? onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Column(
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: AlbumTheme.control,
+              ),
+              child: Icon(
+                icon,
+                color: onTap != null ? Colors.white : AlbumTheme.textMuted,
+                size: 24,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: AlbumTheme.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _settingsRow({
+    Key? key,
+    required IconData icon,
+    required String label,
+    Color? iconColor,
+    Color? labelColor,
+    String? trailingText,
+    Color? trailingColor,
+    bool showChevron = true,
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 22,
+              color: iconColor ?? Colors.white,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: labelColor ?? Colors.white,
+                ),
+              ),
+            ),
+            if (trailingText != null) ...[
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  trailingText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: trailingColor ?? AlbumTheme.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+            if (showChevron) ...[
+              const SizedBox(width: 4),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: AlbumTheme.textMuted,
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

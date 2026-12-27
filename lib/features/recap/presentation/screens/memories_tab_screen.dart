@@ -5,23 +5,26 @@ import '../../../../shared/theme/album_theme.dart';
 import '../../../album/domain/entities/album_photo.dart';
 import '../widgets/recap_slideshow_dialog.dart';
 
-/// Left Tab — Kỷ niệm matching `album_cap_doi_v1.3.html` 1-to-1:
-/// - Centered `Kỷ niệm` header + circular photo avatar (`#FFB800` border) on right.
-/// - Calendar card FIRST (`#1C1A18`, rounded-28, `< Tháng M / YYYY >`, `T2..CN`,
-///   rounded-xl photo tiles with bottom `N ảnh` amber strip).
-/// - Warm Amber-Terracotta Recap card (`#F5B841 -> #D97757`, dark text `#1E1410`,
-///   dark `#1E1410` `Xem lại` CTA + Kho Recap archive).
-/// - Dual Streak summary bar (`💛 Cá nhân: X ngày | 🔥 Chuỗi đôi: ...`) opening
-///   the `Chuỗi giữ kỷ niệm` sheet with `Nhắc giữ chuỗi` toggle.
+/// Left Tab — Kỷ niệm cloned 1-to-1 from the user's reference video (00:03–00:12):
+/// - Warm espresso dark `#12100E`, centered `Kỷ niệm` header + circular photo avatar right.
+/// - Dot-matrix calendar card (`tháng 12 2026`, soft circular dots `#3F3A35` for empty days,
+///   rounded-square photo tiles popping out of the matrix, cute gift box on milestone day,
+///   and bottom `[+]` gold-bordered square + 4 muted rounded slots).
+/// - Vibrant Magenta-Pink `REWIND` banner (`#FF62DC -> #C222D9`) with dark plum typography
+///   and frosted `▶ Chơi` button opening the Recap slideshow.
+/// - Dotted vertical trail connecting to minimal borderless stats row (`💛 X ảnh | 🔥 chuỗi X ngày`)
+///   and previous months' dot-matrix cards below (`tháng 11`, `tháng 10`).
 class MemoriesTabScreen extends StatefulWidget {
   const MemoriesTabScreen({
     super.key,
     required this.state,
     required this.onOpenProfile,
+    required this.onGoCameraTab,
   });
 
   final AlbumAppState state;
   final VoidCallback onOpenProfile;
+  final VoidCallback onGoCameraTab;
 
   @override
   State<MemoriesTabScreen> createState() => _MemoriesTabScreenState();
@@ -41,7 +44,6 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
   @override
   void didUpdateWidget(covariant MemoriesTabScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Keep calendar synced if QA clock jumped to a different year/month scenario
     if (oldWidget.state.nowUtc.year != widget.state.nowUtc.year ||
         oldWidget.state.nowUtc.month != widget.state.nowUtc.month) {
       _year = widget.state.nowUtc.year;
@@ -97,7 +99,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Các kỳ 3 / 6 / 9 / 12 tháng đã đạt luôn được lưu tại đây ngay cả sau khi thẻ gợi nhắc 72 giờ ẩn đi.',
+                  'Các kỳ 3 / 6 / 9 / 12 tháng đã đạt luôn được lưu tại đây ngay cả sau khi thẻ Rewind 72 giờ ẩn đi.',
                   style: TextStyle(
                     fontSize: 12.5,
                     color: AlbumTheme.textSecondary,
@@ -158,7 +160,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                                 _openRecapSlideshow(recap);
                               },
                               child: const Text(
-                                'Xem lại',
+                                'Chơi',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   color: AlbumTheme.amberGold,
@@ -473,6 +475,250 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
     );
   }
 
+  Widget _buildDotMatrixMonthCard({
+    required int year,
+    required int month,
+    required List<AlbumPhoto> allPhotos,
+    required bool isPrimaryMonth,
+  }) {
+    final s = widget.state;
+    final Map<int, List<AlbumPhoto>> byDay = <int, List<AlbumPhoto>>{};
+    for (final p in allPhotos) {
+      if (p.capturedAtUtc.year == year && p.capturedAtUtc.month == month) {
+        byDay.putIfAbsent(p.capturedAtUtc.day, () => <AlbumPhoto>[]).add(p);
+      }
+    }
+
+    final firstOfMonth = DateTime.utc(year, month, 1);
+    final leadingBlanks = firstOfMonth.weekday - 1;
+    final daysInMonth =
+        DateTime.utc(year, month + 1, 1).subtract(const Duration(days: 1)).day;
+    final totalCells = leadingBlanks + daysInMonth;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+      decoration: BoxDecoration(
+        color: AlbumTheme.card,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top header matching video 00:03 ("tháng 12 2026")
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'tháng $month $year',
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              if (isPrimaryMonth) ...[
+                InkWell(
+                  key: const Key('calendar_prev_month_btn'),
+                  onTap: () => _shiftMonth(-1),
+                  customBorder: const CircleBorder(),
+                  child: const Padding(
+                    padding: EdgeInsets.all(6),
+                    child: Icon(
+                      Icons.chevron_left_rounded,
+                      size: 20,
+                      color: AlbumTheme.textSecondary,
+                    ),
+                  ),
+                ),
+                InkWell(
+                  key: const Key('calendar_next_month_btn'),
+                  onTap: () => _shiftMonth(1),
+                  customBorder: const CircleBorder(),
+                  child: const Padding(
+                    padding: EdgeInsets.all(6),
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: AlbumTheme.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Dot-Matrix 7-Column Calendar Grid (video 00:03..00:12)
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: totalCells,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7,
+              crossAxisSpacing: 6,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.0,
+            ),
+            itemBuilder: (context, cellIdx) {
+              if (cellIdx < leadingBlanks) {
+                return const SizedBox.shrink();
+              }
+              final dayNum = cellIdx - leadingBlanks + 1;
+              final dayPhotos = byDay[dayNum] ?? const <AlbumPhoto>[];
+              final isToday = year == s.nowUtc.year &&
+                  month == s.nowUtc.month &&
+                  dayNum == s.nowUtc.day;
+              final isMilestoneGift = isPrimaryMonth &&
+                  dayPhotos.isEmpty &&
+                  dayNum == s.anniversaryDate.day;
+
+              if (dayPhotos.isNotEmpty) {
+                final cover = dayPhotos.first;
+                return InkWell(
+                  key: Key('calendar_day_${year}_${month}_$dayNum'),
+                  onTap: () => _openDayPhotosSheet(
+                    DateTime.utc(year, month, dayNum),
+                    dayPhotos,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: isToday
+                          ? Border.all(color: AlbumTheme.amberGold, width: 2)
+                          : null,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          cover.assetPath,
+                          fit: BoxFit.cover,
+                          cacheWidth: 140,
+                        ),
+                        if (dayPhotos.length > 1)
+                          Positioned(
+                            right: 2,
+                            bottom: 2,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${dayPhotos.length}',
+                                style: const TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  color: AlbumTheme.amberGold,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+
+              if (isMilestoneGift) {
+                return InkWell(
+                  onTap: () => _openDayPhotosSheet(
+                    DateTime.utc(year, month, dayNum),
+                    dayPhotos,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  child: const Center(
+                    child: Text('🎁', style: TextStyle(fontSize: 20)),
+                  ),
+                );
+              }
+
+              // Soft circular dot for empty days (exact match to video 00:03)
+              return InkWell(
+                onTap: () => _openDayPhotosSheet(
+                  DateTime.utc(year, month, dayNum),
+                  dayPhotos,
+                ),
+                customBorder: const CircleBorder(),
+                child: Center(
+                  child: Container(
+                    width: isToday ? 13 : 9.5,
+                    height: isToday ? 13 : 9.5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isToday
+                          ? AlbumTheme.amberGold
+                          : AlbumTheme.dotMuted,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+
+          // Signature bottom quick-add row on primary month card (video 00:03)
+          if (isPrimaryMonth) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: InkWell(
+                      key: const Key('memories_quick_add_btn'),
+                      onTap: widget.onGoCameraTab,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AlbumTheme.amberGold,
+                            width: 2,
+                          ),
+                          color: AlbumTheme.amberSoft.withValues(alpha: 0.14),
+                        ),
+                        child: const Icon(
+                          Icons.add_rounded,
+                          color: AlbumTheme.amberGold,
+                          size: 24,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                ...List<Widget>.generate(4, (_) {
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            color: const Color(0xFF2D2926),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                const Expanded(child: SizedBox.shrink()),
+                const Expanded(child: SizedBox.shrink()),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.state;
@@ -482,39 +728,20 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
         ? pool[s.qaRole == QaDeviceRole.personA ? 0 : 1].assetPath
         : null;
 
-    final Map<int, List<AlbumPhoto>> byDay = <int, List<AlbumPhoto>>{};
-    for (final p in photos) {
-      if (p.capturedAtUtc.year == _year && p.capturedAtUtc.month == _month) {
-        byDay.putIfAbsent(p.capturedAtUtc.day, () => <AlbumPhoto>[]).add(p);
-      }
-    }
-
-    final firstOfMonth = DateTime.utc(_year, _month, 1);
-    final leadingBlanks = firstOfMonth.weekday - 1;
-    final daysInMonth =
-        DateTime.utc(_year, _month + 1, 1).subtract(const Duration(days: 1)).day;
-    final totalCells = leadingBlanks + daysInMonth;
-
     final activeReminder = s.activeReminderRecap;
     final upcoming = s.nextUpcomingRecap;
     final allRecaps = s.reachedRecaps;
     final st = s.streakSummary;
-    final coupleStreakLabel = !s.isOfficiallyPaired
-        ? 'Chưa ghép đôi'
-        : s.isSharedAlbumDeleted
-            ? 'Album đã đóng'
-            : st.isCoupleStreakUnlocked
-                ? '${st.coupleCurrentDays} ngày'
-                : st.couplePendingDays > 0
-                    ? 'Chờ ${st.couplePendingDays}/3'
-                    : 'Chưa bắt đầu';
+
+    final prev1 = DateTime.utc(_year, _month - 1, 1);
+    final prev2 = DateTime.utc(_year, _month - 2, 1);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 98),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top Header: Centered "Kỷ niệm" + Circular Photo Avatar on Right
+          // Top Bar: Centered "Kỷ niệm" + Circular Photo Avatar on Right (video 00:03)
           Row(
             children: [
               const SizedBox(width: 42),
@@ -523,8 +750,8 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                   'Kỷ niệm',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
                     color: Colors.white,
                   ),
                 ),
@@ -536,12 +763,15 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                   button: true,
                   label: 'Mở Hồ sơ',
                   child: Container(
-                    width: 42,
-                    height: 42,
-                    padding: const EdgeInsets.all(2),
+                    width: 40,
+                    height: 40,
+                    padding: const EdgeInsets.all(1.8),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: AlbumTheme.amberGold, width: 2),
+                      border: Border.all(
+                        color: AlbumTheme.amberGold.withValues(alpha: 0.75),
+                        width: 1.8,
+                      ),
                     ),
                     child: ClipOval(
                       child: avatarAsset != null
@@ -561,7 +791,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 18),
 
           if (s.isOfficiallyPaired && s.isSharedAlbumDeleted)
             Container(
@@ -569,7 +799,6 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
               decoration: BoxDecoration(
                 color: AlbumTheme.card,
                 borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: AlbumTheme.hairline),
               ),
               child: const Column(
                 children: [
@@ -583,7 +812,7 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                   ),
                   SizedBox(height: 8),
                   Text(
-                    'Dữ liệu mẫu của album chung đã bị khóa. Dùng Bảng QA ở góc trên để khôi phục dữ liệu mẫu nếu muốn thử lại.',
+                    'Dữ liệu mẫu của album chung đã bị khóa. Mở Hồ sơ → Bảng QA để khôi phục dữ liệu mẫu nếu muốn thử lại.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12.5,
@@ -595,192 +824,39 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
               ),
             )
           else ...[
-            // 1. Real Calendar Card FIRST (matching HTML rounded-[28px] #1C1A18)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AlbumTheme.card,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: AlbumTheme.hairline),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      _calNavBtn(
-                        key: const Key('calendar_prev_month_btn'),
-                        icon: Icons.chevron_left_rounded,
-                        tooltip: 'Tháng trước',
-                        onTap: () => _shiftMonth(-1),
-                      ),
-                      Expanded(
-                        child: Text(
-                          'Tháng $_month / $_year',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      _calNavBtn(
-                        key: const Key('calendar_next_month_btn'),
-                        icon: Icons.chevron_right_rounded,
-                        tooltip: 'Tháng sau',
-                        onTap: () => _shiftMonth(1),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Row(
-                    children: [
-                      _WeekdayLabel('T2'),
-                      _WeekdayLabel('T3'),
-                      _WeekdayLabel('T4'),
-                      _WeekdayLabel('T5'),
-                      _WeekdayLabel('T6'),
-                      _WeekdayLabel('T7'),
-                      _WeekdayLabel('CN'),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: totalCells,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 7,
-                      crossAxisSpacing: 6,
-                      mainAxisSpacing: 8,
-                      childAspectRatio:
-                          MediaQuery.textScalerOf(context).scale(1.0) > 1.15
-                              ? 0.74
-                              : 0.96,
-                    ),
-                    itemBuilder: (context, cellIdx) {
-                      if (cellIdx < leadingBlanks) {
-                        return const SizedBox.shrink();
-                      }
-                      final dayNum = cellIdx - leadingBlanks + 1;
-                      final dayPhotos = byDay[dayNum] ?? const <AlbumPhoto>[];
-                      final isToday = _year == s.nowUtc.year &&
-                          _month == s.nowUtc.month &&
-                          dayNum == s.nowUtc.day;
-
-                      if (dayPhotos.isEmpty) {
-                        return InkWell(
-                          onTap: () => _openDayPhotosSheet(
-                            DateTime.utc(_year, _month, dayNum),
-                            dayPhotos,
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: isToday
-                                  ? Colors.white.withValues(alpha: 0.15)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            alignment: Alignment.center,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '$dayNum',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: isToday
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: isToday
-                                      ? Colors.white
-                                      : AlbumTheme.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-
-                      final cover = dayPhotos.first;
-                      return InkWell(
-                        key: Key('calendar_day_${_year}_${_month}_$dayNum'),
-                        onTap: () => _openDayPhotosSheet(
-                          DateTime.utc(_year, _month, dayNum),
-                          dayPhotos,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isToday
-                                  ? Colors.white
-                                  : AlbumTheme.amberGold.withValues(alpha: 0.72),
-                              width: 2,
-                            ),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Image.asset(
-                                cover.assetPath,
-                                fit: BoxFit.cover,
-                                cacheWidth: 140,
-                              ),
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                child: Container(
-                                  color: Colors.black.withValues(alpha: 0.76),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                    vertical: 1.5,
-                                  ),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      '${dayPhotos.length} ảnh',
-                                      maxLines: 1,
-                                      style: const TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AlbumTheme.amberGold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
+            // 1. Primary Dot-Matrix Month Card (video 00:03)
+            _buildDotMatrixMonthCard(
+              year: _year,
+              month: _month,
+              allPhotos: photos,
+              isPrimaryMonth: true,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
 
-            // 2. Warm Amber-Terracotta Recap Card (matching .recap-warm-card in HTML)
+            // 2. Vibrant Magenta-Pink REWIND / RECAP Card (video 00:03, 00:06)
             if (activeReminder != null) ...[
               Container(
                 key: const Key('recap_reminder_card'),
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 18,
+                ),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [AlbumTheme.recapStart, AlbumTheme.recapEnd],
+                    colors: [
+                      AlbumTheme.recapStart,
+                      AlbumTheme.recapMid,
+                      AlbumTheme.recapEnd,
+                    ],
                   ),
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(28),
                   boxShadow: [
                     BoxShadow(
-                      color: AlbumTheme.recapEnd.withValues(alpha: 0.36),
-                      blurRadius: 22,
-                      offset: const Offset(0, 8),
+                      color: AlbumTheme.recapMid.withValues(alpha: 0.42),
+                      blurRadius: 26,
+                      offset: const Offset(0, 10),
                     ),
                   ],
                 ),
@@ -790,82 +866,101 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              'Còn ${(activeReminder.hoursRemainingInReminder / 24).ceil()} ngày hiển thị',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AlbumTheme.recapInk,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
                           Text(
-                            'Kỷ niệm ${activeReminder.period.milestoneMonths} THÁNG',
+                            'REWIND · ${activeReminder.period.milestoneMonths} THÁNG',
                             style: const TextStyle(
-                              fontSize: 18,
+                              fontSize: 12,
                               fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
                               color: AlbumTheme.recapInk,
-                              height: 1.15,
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '${activeReminder.photos.length} ảnh từ ${AlbumAppState.formatDdMmYyyy(activeReminder.period.periodStart)} đến ${AlbumAppState.formatDdMmYyyy(activeReminder.period.periodEnd)}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AlbumTheme.recapInk.withValues(alpha: 0.85),
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                const Text(
+                                  '2',
+                                  style: TextStyle(
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.w900,
+                                    color: AlbumTheme.recapInk,
+                                    height: 1.05,
+                                  ),
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 2),
+                                  child: Icon(
+                                    Icons.favorite_rounded,
+                                    size: 26,
+                                    color: AlbumTheme.recapInk,
+                                  ),
+                                ),
+                                Text(
+                                  '${s.nowUtc.year % 100}',
+                                  style: const TextStyle(
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.w900,
+                                    color: AlbumTheme.recapInk,
+                                    height: 1.05,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 10),
-                    FilledButton(
+                    InkWell(
                       key: const Key('recap_watch_btn'),
-                      onPressed: () => _openRecapSlideshow(activeReminder),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AlbumTheme.recapInk,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(0, 44),
+                      onTap: () => _openRecapSlideshow(activeReminder),
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
+                          horizontal: 18,
                           vertical: 10,
                         ),
-                        shape: RoundedRectangleBorder(
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.28),
                           borderRadius: BorderRadius.circular(999),
                         ),
-                      ),
-                      child: const Text(
-                        'Xem lại',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.play_arrow_rounded,
+                              size: 20,
+                              color: Colors.white,
+                            ),
+                            SizedBox(width: 4),
+                            Text(
+                              'Chơi',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
             ] else if (upcoming != null) ...[
               Container(
                 key: const Key('recap_upcoming_card'),
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: AlbumTheme.card,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AlbumTheme.hairline),
+                  borderRadius: BorderRadius.circular(24),
                 ),
                 child: Row(
                   children: [
@@ -874,16 +969,16 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Mốc kỷ niệm tiếp theo: ${upcoming.milestoneMonths} tháng',
+                            'Mốc Rewind ${upcoming.milestoneMonths} tháng sắp tới',
                             style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
                             ),
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            'Tự gợi nhắc vào ${AlbumAppState.formatDdMmYyyy(upcoming.targetDate)} (hiển thị 3 ngày)',
+                            'Dự kiến ${AlbumAppState.formatDdMmYyyy(upcoming.targetDate)}',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AlbumTheme.textSecondary,
@@ -892,151 +987,155 @@ class _MemoriesTabScreenState extends State<MemoriesTabScreen> {
                         ],
                       ),
                     ),
-                    if (allRecaps.isNotEmpty) ...[
-                      const SizedBox(width: 8),
+                    if (allRecaps.isNotEmpty)
                       TextButton(
                         key: const Key('recap_archive_btn'),
                         onPressed: _openRecapArchive,
-                        style: TextButton.styleFrom(
-                          backgroundColor: Colors.white.withValues(alpha: 0.1),
-                          foregroundColor: AlbumTheme.amberGold,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Text(
-                          'Kho (${allRecaps.length})',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        child: Text('Kho (${allRecaps.length})'),
                       ),
-                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
             ],
 
-            // 3. Bottom Dual Streak Summary Bar (matching HTML bottom bar)
-            InkWell(
-              key: const Key('memories_streak_bar'),
-              onTap: _openStreakSheet,
-              borderRadius: BorderRadius.circular(18),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: AlbumTheme.card,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AlbumTheme.hairline),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '💛 Cá nhân: ${st.personalCurrentDays} ngày',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFEAE5DD),
+            // Cute dotted vertical squiggle trail (video 00:03)
+            const SizedBox(height: 10),
+            const Center(child: _DottedSquiggleTrail()),
+            const SizedBox(height: 6),
+
+            // 3. Minimal Borderless Bottom Stats Line (`💛 32 ảnh  |  🔥 chuỗi 3 ngày`, video 00:03)
+            Center(
+              child: InkWell(
+                key: const Key('memories_streak_bar'),
+                onTap: _openStreakSheet,
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('💛', style: TextStyle(fontSize: 15)),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${photos.length}',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
                         ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
-                        '|',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          fontWeight: FontWeight.w700,
+                        const SizedBox(width: 4),
+                        const Text(
+                          'ảnh',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AlbumTheme.textSecondary,
+                          ),
                         ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        '🔥 Chuỗi đôi: $coupleStreakLabel',
-                        textAlign: TextAlign.end,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFEAE5DD),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Container(
+                            width: 1,
+                            height: 16,
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
                         ),
-                      ),
+                        const Text('🔥', style: TextStyle(fontSize: 15)),
+                        const SizedBox(width: 5),
+                        Text(
+                          'chuỗi ${st.personalCurrentDays} ngày',
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
 
-            // Subtle Kho Recap link when reminder banner is active so Archive is always 1 tap away
             if (activeReminder != null && allRecaps.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
+              Center(
+                child: TextButton(
                   key: const Key('recap_archive_btn'),
                   onPressed: _openRecapArchive,
-                  icon: const Icon(Icons.auto_awesome_motion_outlined, size: 16),
-                  label: Text('Kho Recap (${allRecaps.length})'),
+                  child: Text(
+                    'Kho kỷ niệm đã mở (${allRecaps.length})',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AlbumTheme.textSecondary,
+                    ),
+                  ),
                 ),
               ),
             ],
+
+            // 4. Connected Previous Month Cards below (matching video scroll 00:05..00:12)
+            const Center(child: _DottedSquiggleTrail()),
+            const SizedBox(height: 10),
+            _buildDotMatrixMonthCard(
+              year: prev1.year,
+              month: prev1.month,
+              allPhotos: photos,
+              isPrimaryMonth: false,
+            ),
+            const SizedBox(height: 10),
+            const Center(child: _DottedSquiggleTrail()),
+            const SizedBox(height: 10),
+            _buildDotMatrixMonthCard(
+              year: prev2.year,
+              month: prev2.month,
+              allPhotos: photos,
+              isPrimaryMonth: false,
+            ),
           ],
         ],
       ),
     );
   }
+}
 
-  Widget _calNavBtn({
-    required Key key,
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      key: key,
-      onTap: onTap,
-      customBorder: const CircleBorder(),
-      child: Semantics(
-        button: true,
-        label: tooltip,
-        child: Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: Colors.white.withValues(alpha: 0.08),
-          ),
-          child: Icon(icon, color: Colors.white, size: 20),
-        ),
-      ),
+class _DottedSquiggleTrail extends StatelessWidget {
+  const _DottedSquiggleTrail();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 28,
+      height: 28,
+      child: CustomPaint(painter: _TrailPainter()),
     );
   }
 }
 
-class _WeekdayLabel extends StatelessWidget {
-  const _WeekdayLabel(this.text);
-
-  final String text;
+class _TrailPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF423D38)
+      ..style = PaintingStyle.fill;
+    const pts = <Offset>[
+      Offset(12, 3),
+      Offset(15, 9),
+      Offset(11, 15),
+      Offset(15, 21),
+      Offset(13, 26),
+    ];
+    for (final p in pts) {
+      canvas.drawCircle(p, 2.0, paint);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFF9A958E),
-        ),
-      ),
-    );
-  }
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

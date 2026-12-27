@@ -150,7 +150,7 @@ class _BookReaderScreenState extends State<BookReaderScreen>
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: AlbumTheme.recapStart,
+                          color: AlbumTheme.amberGold,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Row(

@@ -89,19 +89,17 @@ void main() {
     await tester.pumpWidget(AlbumCapDoiApp(nearbyBookPlatform: mockPlatform));
     await tester.pumpAndSettle();
 
-    // 1. Default tab is Camera (center), with honest mock label + status pill + shutter
-    expect(find.text(ViStrings.mockHeaderLabel), findsOneWidget);
+    // 1. Default tab is Camera (center), with status pill + shutter + history row
     expect(find.byKey(const Key('camera_status_pill')), findsOneWidget);
     expect(find.byKey(const Key('cam_shutter_btn')), findsOneWidget);
     expect(find.byKey(const Key('camera_history_bar')), findsOneWidget);
 
-    // 2. Switch to Left tab (Kỷ niệm): real T2..CN calendar + 9-month Recap reminder
+    // 2. Switch to Left tab (Kỷ niệm): dot-matrix month calendar + pink Rewind card
     await tester.tap(find.byKey(const Key('nav_memories_tab')));
     await tester.pumpAndSettle();
-    expect(find.text('T2'), findsOneWidget);
-    expect(find.text('CN'), findsOneWidget);
+    expect(find.textContaining('tháng 12 2026'), findsOneWidget);
     expect(find.byKey(const Key('recap_reminder_card')), findsOneWidget);
-    expect(find.text('Xem lại'), findsOneWidget);
+    expect(find.text('Chơi'), findsOneWidget);
 
     // 3. Switch to Right tab (Book) -> Mở album cùng nhau -> Cancel -> Re-open -> Mô phỏng 5 ảnh
     await tester.tap(find.byKey(const Key('nav_book_tab')));

@@ -15,12 +15,11 @@ import '../controllers/book_mode_controller.dart';
 import '../screens/book_entry_sheet.dart';
 import '../screens/book_reader_screen.dart';
 
-/// Right Tab — Book Mode matching `album_cap_doi_v1.3.html` 1-to-1:
-/// - Centered `Book Mode` (or `Ghép đôi` when single) header + circular photo avatar on right.
-/// - Clean `#1C1A18` rounded-28 card with amber book badge, `Mở album cùng nhau`,
-///   partner consent status row, and full-width `#FFB800` CTA opening `BookEntrySheet` ->
-///   `BookReaderScreen` (supports BOTH real Android BLE/GATT + Motion & Single-Device Simulation).
-/// - When `single` / `invitePending`: inline 2-sided pairing invite card just like HTML.
+/// Right Tab — Book Mode & Activity styled to match video frames 00:13–00:15:
+/// - Warm espresso-black `#12100E`, centered header + circular photo avatar top-right.
+/// - Clean `#211E1B` Book Mode launch card + sleek list rows of recent shared album moments
+///   (circular photo thumbnail + bold title + muted date + preview + chevron `>`).
+/// - Signature `#FFB800` circular Floating Action Button at bottom-right above the pill nav.
 class BookTabScreen extends StatelessWidget {
   const BookTabScreen({
     super.key,
@@ -124,374 +123,389 @@ class BookTabScreen extends StatelessWidget {
     final avatarAsset = pool.length >= 2
         ? pool[state.qaRole == QaDeviceRole.personA ? 0 : 1].assetPath
         : null;
-    final totalAvailable = state.activeMedia.length;
-    final effectiveSessionPhotos = state.qaBookPhotoCountCap == 0
-        ? 0
-        : (state.qaBookPhotoCountCap > AppConfig.maxBookSessionPhotos
-                ? AppConfig.maxBookSessionPhotos
-                : state.qaBookPhotoCountCap)
-            .clamp(0, totalAvailable);
+    final recentMoments = state.activeMedia.take(8).toList(growable: false);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 98),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Top Header: Centered "Book Mode" / "Ghép đôi" + Circular Photo Avatar
-          Row(
+    return Stack(
+      children: [
+        SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(width: 42),
-              Expanded(
-                child: Text(
-                  paired ? 'Book Mode' : 'Ghép đôi',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-              InkWell(
-                onTap: onOpenProfile,
-                customBorder: const CircleBorder(),
-                child: Semantics(
-                  button: true,
-                  label: 'Mở Hồ sơ',
-                  child: Container(
-                    width: 42,
-                    height: 42,
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AlbumTheme.amberGold, width: 2),
-                    ),
-                    child: ClipOval(
-                      child: avatarAsset != null
-                          ? Image.asset(
-                              avatarAsset,
-                              fit: BoxFit.cover,
-                              cacheWidth: 120,
-                            )
-                          : Container(
-                              color: AlbumTheme.control,
-                              alignment: Alignment.center,
-                              child: const Text('A'),
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          if (!paired)
-            // Inline 2-sided Pairing Invite Card (matching HTML single-stage Book tab)
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: AlbumTheme.card,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: AlbumTheme.hairline),
-              ),
-              child: Column(
+              // Centered Title + Circular Avatar (matching video 00:13)
+              Row(
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: AlbumTheme.amberSoft,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Icon(
-                      Icons.favorite_outline_rounded,
-                      color: AlbumTheme.amberGold,
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Kết nối hai tài khoản',
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (stage == RelationshipStage.single) ...[
-                    const Text(
-                      'Gửi lời mời ghép đôi. Chỉ khi người kia chấp nhận, hai bạn mới mở album kết hợp và Book Mode.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AlbumTheme.textSecondary,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: state.sendPairInvite,
-                        child: const Text('Gửi lời mời ghép đôi'),
-                      ),
-                    ),
-                  ] else if (state.canCurrentRoleRespondToInvite) ...[
-                    Text(
-                      '${state.partnerUserDisplay} muốn ghép đôi cùng bạn',
+                  const SizedBox(width: 40),
+                  Expanded(
+                    child: Text(
+                      paired ? 'Book Mode' : 'Ghép đôi',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
                         color: Colors.white,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: state.rejectOrCancelPairInvite,
-                            child: const Text('Từ chối'),
+                  ),
+                  InkWell(
+                    onTap: onOpenProfile,
+                    customBorder: const CircleBorder(),
+                    child: Semantics(
+                      button: true,
+                      label: 'Mở Hồ sơ',
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        padding: const EdgeInsets.all(1.8),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AlbumTheme.amberGold.withValues(alpha: 0.75),
+                            width: 1.8,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: state.acceptPairInvite,
-                            child: const Text('Đồng ý ghép đôi'),
-                          ),
+                        child: ClipOval(
+                          child: avatarAsset != null
+                              ? Image.asset(
+                                  avatarAsset,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 120,
+                                )
+                              : Container(
+                                  color: AlbumTheme.control,
+                                  alignment: Alignment.center,
+                                  child: const Text('A'),
+                                ),
                         ),
-                      ],
-                    ),
-                  ] else ...[
-                    Text(
-                      'Đã gửi lời mời — Đang chờ ${state.partnerUserDisplay} xác nhận',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AlbumTheme.amberGold,
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Chuyển sang vai trò máy còn lại ở Bảng QA để chấp nhận hoặc từ chối.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AlbumTheme.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: state.rejectOrCancelPairInvite,
-                        child: const Text('Hủy lời mời'),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            )
-          else if (deleted)
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: AlbumTheme.card,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: AlbumTheme.hairline),
-              ),
-              child: const Column(
-                children: [
-                  Icon(
-                    Icons.local_fire_department_outlined,
-                    size: 42,
-                    color: AlbumTheme.danger,
-                  ),
-                  SizedBox(height: 10),
-                  Text(
-                    'Cuốn album đã khép lại',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Không thể mở Book Mode khi album chung không còn hoạt động.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: AlbumTheme.textSecondary,
-                      height: 1.45,
                     ),
                   ),
                 ],
               ),
-            )
-          else ...[
-            // Main Book Mode Entry Card (matching HTML rounded-[28px] #1C1A18)
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AlbumTheme.card,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: AlbumTheme.hairline),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: AlbumTheme.amberSoft,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Icon(
-                      Icons.menu_book_rounded,
-                      color: AlbumTheme.amberGold,
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Mở album cùng nhau',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    state.qaBookPhotoCountCap > AppConfig.maxBookSessionPhotos
-                        ? 'Đang chọn biên thử 31 ảnh — hệ thống tự đóng băng tối đa 30 ảnh cho phiên đọc mà không thay đổi ảnh gốc.'
-                        : 'Cần cả hai người tự bấm mở trên máy của mình. Mỗi phiên tải tối đa ${AppConfig.maxBookSessionPhotos} ảnh từ album cặp đôi.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AlbumTheme.textSecondary,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+              const SizedBox(height: 18),
 
-                  // Partner consent status row (#25221F rounded-2xl)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AlbumTheme.cardElevated,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Trạng thái ${state.qaRole == QaDeviceRole.personA ? 'Người ấy' : 'Bạn kia'}:',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: AlbumTheme.textSecondary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          state.qaPeerBookConsent ? 'Đã bấm mở' : 'Chưa bấm',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: state.qaPeerBookConsent
-                                ? AlbumTheme.amberGold
-                                : const Color(0xFF9A958E),
-                          ),
-                        ),
-                      ],
-                    ),
+              if (!paired)
+                Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: AlbumTheme.card,
+                    borderRadius: BorderRadius.circular(28),
                   ),
-                  const SizedBox(height: 14),
-
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      key: const Key('open_book_together_btn'),
-                      onPressed: () => _openBookSession(context),
-                      child: const Text(ViStrings.openBookTogether),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Compact session readiness & 2-phone rules card
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AlbumTheme.card,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AlbumTheme.hairline),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  child: Column(
                     children: [
+                      Container(
+                        width: 50,
+                        height: 50,
+                        decoration: BoxDecoration(
+                          color: AlbumTheme.amberSoft,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Icon(
+                          Icons.favorite_outline_rounded,
+                          color: AlbumTheme.amberGold,
+                          size: 26,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
                       const Text(
-                        'Chế độ 2 điện thoại & Mô phỏng',
+                        'Kết nối hai tài khoản',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 16.5,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 3,
+                      const SizedBox(height: 8),
+                      if (stage == RelationshipStage.single) ...[
+                        const Text(
+                          'Gửi lời mời ghép đôi. Chỉ khi người kia chấp nhận, hai bạn mới mở album kết hợp và Book Mode.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AlbumTheme.textSecondary,
+                            height: 1.5,
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: AlbumTheme.amberSoft,
-                          borderRadius: BorderRadius.circular(999),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: state.sendPairInvite,
+                            child: const Text('Gửi lời mời ghép đôi'),
+                          ),
                         ),
-                        child: Text(
-                          'Sẵn sàng: $effectiveSessionPhotos ảnh',
+                      ] else if (state.canCurrentRoleRespondToInvite) ...[
+                        Text(
+                          '${state.partnerUserDisplay} muốn ghép đôi cùng bạn',
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: state.rejectOrCancelPairInvite,
+                                child: const Text('Từ chối'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: state.acceptPairInvite,
+                                child: const Text('Đồng ý ghép đôi'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ] else ...[
+                        Text(
+                          'Đã gửi lời mời — Đang chờ ${state.partnerUserDisplay} xác nhận',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                             color: AlbumTheme.amberGold,
                           ),
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton(
+                            onPressed: state.rejectOrCancelPairInvite,
+                            child: const Text('Hủy lời mời'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                )
+              else if (deleted)
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AlbumTheme.card,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: const Column(
+                    children: [
+                      Icon(
+                        Icons.local_fire_department_outlined,
+                        size: 42,
+                        color: AlbumTheme.danger,
+                      ),
+                      SizedBox(height: 10),
+                      Text(
+                        'Cuốn album đã khép lại',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        'Không thể mở Book Mode khi album chung không còn hoạt động.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AlbumTheme.textSecondary,
+                          height: 1.45,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '• Bấm "Mở album cùng nhau" để chọn ghép 2 máy Android (Bluetooth + cảm biến úp–mở) hoặc Mô phỏng 1 máy.\n'
-                    '• Luôn có nút lật thủ công dự phòng; mất kết nối sẽ giữ nguyên trang đã chốt.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AlbumTheme.textSecondary,
-                      height: 1.48,
+                )
+              else ...[
+                // Book Mode Launch Card (clean espresso surface matching video aesthetic)
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: AlbumTheme.card,
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(
+                      color: AlbumTheme.amberGold.withValues(alpha: 0.32),
                     ),
                   ),
-                ],
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: AlbumTheme.amberSoft,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(
+                              Icons.menu_book_rounded,
+                              color: AlbumTheme.amberGold,
+                              size: 24,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Cuốn sách hai màn hình',
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  state.qaPeerBookConsent
+                                      ? 'Người ấy đã sẵn sàng · tối đa ${AppConfig.maxBookSessionPhotos} ảnh'
+                                      : 'Cần cả hai bấm mở · BLE hoặc Mô phỏng',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AlbumTheme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          key: const Key('open_book_together_btn'),
+                          onPressed: () => _openBookSession(context),
+                          child: const Text(ViStrings.openBookTogether),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+
+                // Activity feed rows styled identically to video 00:13..00:15
+                ...recentMoments.map((photo) {
+                  return InkWell(
+                    onTap: () => _openBookSession(context),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AlbumTheme.cardElevated,
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Image.asset(
+                              photo.assetPath,
+                              fit: BoxFit.cover,
+                              cacheWidth: 140,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        photo.uploaderLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${photo.capturedAtUtc.day} thg ${photo.capturedAtUtc.month}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AlbumTheme.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  photo.caption,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    color: AlbumTheme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AlbumTheme.textMuted,
+                            size: 22,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ),
+        ),
+
+        // Signature Yellow Circular FAB bottom-right (matching video 00:13..00:15)
+        if (paired && !deleted)
+          Positioned(
+            right: 20,
+            bottom: 84,
+            child: InkWell(
+              onTap: () => _openBookSession(context),
+              customBorder: const CircleBorder(),
+              child: Semantics(
+                button: true,
+                label: 'Mở nhanh Book Mode',
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AlbumTheme.amberGold,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AlbumTheme.amberGold.withValues(alpha: 0.35),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.auto_stories_rounded,
+                    color: Color(0xFF141210),
+                    size: 26,
+                  ),
+                ),
               ),
             ),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
